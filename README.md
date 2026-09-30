@@ -102,6 +102,17 @@ On this Mac, Brave is already available, so run `sh scripts/local.sh run test:lo
 
 API tests exercise PostgreSQL SQL through PGlite. Persistence tests create a temporary database and reopen it to check tasks, accounts, sessions, audit history, transaction rollback, bootstrap behavior and incompatible schema recovery. Browser tests use an isolated in-memory database and cover first sign-in, every task field/status/priority, viewer restrictions, cross-browser changes, department/owner management, activity pagination, clipboard credentials, exports, keyboard focus and dialog dismissal, filters, conflicting edits, failed connections, delayed refreshes, account recovery and layouts at 320, 390, 768 and 1440 pixels. Additional HTTPS scenarios check production CSP, Secure cookies, authenticated refreshes, downloads and cross-origin rejection using a temporary self-signed certificate. The browser test server requires `openssl` and uses local ports 3002 and 3003. These tests never touch your working local database or production database. On other machines, use Playwright Chromium or set `PLAYWRIGHT_EXECUTABLE_PATH` to a Chromium binary.
 
+For the expanded device simulation:
+
+```sh
+npx playwright install chromium webkit
+npm run test:devices
+```
+
+The separate device suite checks 25 layouts from 280 to 2560 pixels using Chromium and Safari's WebKit engine. It covers Android phones, iPhones, iPads, portrait/landscape, tablet split views, laptops, wide monitors and both sides of CSS breakpoints. Each layout exercises login, the first-password screen, creating/editing tasks, department/owner management, account forms, activity details, password validation and viewer details. It checks 200-character task titles, 80-character catalog/workstream names, long links, touch target sizes, input text sizes, horizontal overflow and short dialog viewports. Reports and screenshots are saved under `playwright-report/devices` and `test-results/devices`.
+
+The layout uses larger touch controls, 16px mobile input text, wrapping task cards and scrollable dialogs. Device emulation tests layout and browser behavior; it does not simulate a physical on-screen keyboard or prove compatibility with every browser version. Optional Firefox projects can be enabled with `TEST_FIREFOX=true npm run test:devices` after installing Firefox through Playwright. Firefox automation is currently blocked on this Mac by the [macOS 27 application-data access issue](https://github.com/microsoft/playwright/issues/42768); it is not counted as a passed check.
+
 For the optional simulation with a native local PostgreSQL server:
 
 ```sh
@@ -127,6 +138,7 @@ The check uses Vercel's routing parser and Node builder in a temporary folder, v
 | PGlite API, reports, persistence, configuration and operator workflows | 43 passed; the two native-server checks run separately below |
 | Native PostgreSQL API, production cookies, startup concurrency and serverless recovery | 36 passed |
 | Browser scenarios on both PGlite and native PostgreSQL, including HTTPS | 23 passed on each database |
+| Expanded responsive device workflows in Chromium and WebKit, 280–2560px | 25 passed |
 | Production frontend and Vercel Node 24 function bundle | Passed |
 | Runtime and development dependency audit | No known vulnerabilities reported |
 

@@ -5,6 +5,7 @@ const brave = '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH || (existsSync(brave) ? brave : undefined);
 export default defineConfig({
   testDir: './e2e',
+  testIgnore: '**/devices.spec.js',
   fullyParallel: false,
   workers: 1,
   timeout: 60000,
