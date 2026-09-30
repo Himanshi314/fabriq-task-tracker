@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react';
+import { api, setCsrfToken } from './api.js';
+import { Login, PasswordForm } from './components/Auth.jsx';
+import Tracker from './components/Tracker.jsx';
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [bootError, setBootError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api('/auth/me', { auth: false }).then((session) => {
+      if (alive) { setCsrfToken(session.csrfToken); setUser(session.user); }
+    }).catch((error) => { if (alive && error.status !== 401) setBootError(error.message); }).finally(() => { if (alive) setLoading(false); });
+    const expired = () => { setUser(null); setCsrfToken(''); setPasswordOpen(false); setNotice('Your session ended. Please sign in again.'); };
+    window.addEventListener('session-expired', expired);
+    return () => { alive = false; window.removeEventListener('session-expired', expired); };
+  }, []);
+  async function logout() {
+    try { await api('/auth/logout', { method: 'POST', body: {} }); }
+    catch (error) { if (error.status !== 401) { window.alert(error.message); return; } }
+    setCsrfToken(''); setUser(null); setPasswordOpen(false); setNotice('');
+  }
+  if (loading) return <div className="boot-screen"><span className="spinner" /><p>Opening your workspace…</p></div>;
+  if (bootError) return <div className="boot-screen"><h1>Couldn’t connect.</h1><p role="alert">{bootError}</p><button className="button primary" onClick={() => window.location.reload()}>Try again</button></div>;
+  if (!user) return <Login notice={notice} onLogin={setUser} />;
+  if (user.mustChangePassword) return <PasswordForm user={user} onChanged={setUser} onLogout={logout} />;
+  return <><Tracker user={user} onLogout={logout} onPassword={() => setPasswordOpen(true)} />{passwordOpen && <PasswordForm user={user} onChanged={(next) => { setUser(next); setPasswordOpen(false); }} onCancel={() => setPasswordOpen(false)} />}</>;
+}

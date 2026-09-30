@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>[hidden]{display:none!important}body{margin:0}img{max-width:100%}</style>
+</head>
+<body>
+<title>fabrIQ Setup Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Public+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: ops worklist. Summary band on top, then tasks grouped by workstream, each row expands into an inline editor. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #17202e;
+  --muted: #5d6778;
+  --line: #dde1e8;
+  --accent: #1f5fbf;
+  --accent-soft: #e6eefb;
+  --done: #1d7a4c;   --done-bg: #e3f3ea;
+  --prog: #1f5fbf;   --prog-bg: #e6eefb;
+  --block: #b3261e;  --block-bg: #fbe7e5;
+  --todo: #5d6778;   --todo-bg: #eceef2;
+  --warn: #9a5b00;   --warn-bg: #fdf1dc;
+  --hr: #7a3e9d; --hr-bg: #f2e8f8; --it: #0f766e; --it-bg: #e0f3f0; --ad: #8a5a14; --ad-bg: #f6ecdc;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Public Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11151c; --surface: #19202a; --ink: #e7ebf2; --muted: #98a2b3; --line: #2a3340;
+    --accent: #7aa7ee; --accent-soft: #1d2b42;
+    --done: #6fcf9b; --done-bg: #173226; --prog: #7aa7ee; --prog-bg: #1d2b42;
+    --block: #f08a82; --block-bg: #3a1c1a; --todo: #a3acbb; --todo-bg: #252d39;
+    --warn: #f0b85c; --warn-bg: #3a2c14;
+    --hr: #c9a0e6; --hr-bg: #2d2138; --it: #6fd3c4; --it-bg: #15302d; --ad: #e3b56d; --ad-bg: #33291a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #19202a; --ink: #e7ebf2; --muted: #98a2b3; --line: #2a3340;
+  --accent: #7aa7ee; --accent-soft: #1d2b42;
+  --done: #6fcf9b; --done-bg: #173226; --prog: #7aa7ee; --prog-bg: #1d2b42;
+  --block: #f08a82; --block-bg: #3a1c1a; --todo: #a3acbb; --todo-bg: #252d39;
+  --warn: #f0b85c; --warn-bg: #3a2c14;
+    --hr: #c9a0e6; --hr-bg: #2d2138; --it: #6fd3c4; --it-bg: #15302d; --ad: #e3b56d; --ad-bg: #33291a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); }
+.wrap { max-width: 920px; margin: 0 auto; padding-inline: 16px; padding-block: 28px 64px; display: grid; gap: 22px; }
+h1 { font: 700 clamp(1.6rem, 4vw, 2.1rem)/1.1 var(--f-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; font-size: 0.9rem; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+
+/* summary */
+.summary { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 14px; }
+.sum-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.big { font: 700 1.9rem/1 var(--f-display); }
+.big small { font: 500 0.9rem var(--f-body); color: var(--muted); margin-left: 6px; }
+.bar { display: flex; height: 10px; border-radius: 99px; overflow: hidden; background: var(--todo-bg); }
+.bar span { display: block; height: 100%; transition: width .3s; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: 500 0.82rem var(--f-body); border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 99px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; }
+.chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--bg); }
+.chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.alert { font-size: 0.85rem; color: var(--warn); background: var(--warn-bg); border-radius: 6px; padding: 6px 10px; }
+
+/* toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.toolbar input[type=search] { flex: 1 1 220px; min-width: 0; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
+textarea { width: 100%; min-height: 70px; resize: vertical; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.btn { font: 600 0.88rem var(--f-body); border: 1px solid var(--accent); background: var(--accent); color: var(--surface); border-radius: 7px; padding: 8px 14px; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+.btn.danger { background: transparent; color: var(--block); border-color: var(--block); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+/* groups */
+.group { display: grid; gap: 6px; }
+.g-head { display: flex; align-items: baseline; gap: 10px; padding-inline: 2px; }
+.g-head h2 { font: 600 0.78rem var(--f-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0; }
+.g-head .mono { font-size: 0.78rem; color: var(--muted); }
+.list { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.row { border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; }
+.row-title { flex: 1 1 200px; min-width: 0; text-align: left; background: none; border: 0; padding: 4px 0; font: 500 0.98rem var(--f-body); color: var(--ink); cursor: pointer; }
+.row-title:hover { color: var(--accent); }
+.row.is-done .row-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); }
+.tag { font: 500 0.74rem var(--f-mono); padding: 2px 7px; border-radius: 5px; background: var(--todo-bg); color: var(--muted); white-space: nowrap; }
+.tag.high { background: var(--block-bg); color: var(--block); }
+.tag.overdue { background: var(--warn-bg); color: var(--warn); }
+.tag.soon { background: var(--accent-soft); color: var(--accent); }
+.tag.dept { font-weight: 600; }
+.tag.d-HR { background: var(--hr-bg); color: var(--hr); }
+.tag.d-IT { background: var(--it-bg); color: var(--it); }
+.tag.d-Admin { background: var(--ad-bg); color: var(--ad); }
+.depts { display: flex; flex-wrap: wrap; gap: 8px; }
+.dept { flex: 1 1 120px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 10px 12px; text-align: left; cursor: pointer; display: grid; gap: 2px; min-width: 0; }
+.dept .d-name { font: 600 1rem var(--f-display); overflow-wrap: anywhere; }
+.dept .mono { font-size: 0.74rem; color: var(--muted); }
+.dept[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.dept[aria-selected="true"] .mono { color: var(--bg); opacity: .75; }
+.tag.d-other { background: var(--accent-soft); color: var(--accent); }
+.addnew { display: flex; gap: 6px; margin-top: 6px; }
+.addnew input { flex: 1; min-width: 0; }
+.addnew .btn { padding: 6px 10px; }
+.manage { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.manage h3 { margin: 0 0 8px; font: 600 0.78rem var(--f-body); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pill { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 99px; padding: 3px 4px 3px 10px; font-size: 0.85rem; }
+.pill .mono { font-size: 0.72rem; color: var(--muted); }
+.pill button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 1rem; line-height: 1; padding: 2px 6px; border-radius: 99px; }
+.pill button:hover { color: var(--block); background: var(--block-bg); }
+.dates { display: flex; gap: 8px; flex-wrap: wrap; }
+.dates label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.dates input { font: 400 0.8rem var(--f-mono); padding: 3px 6px; width: 132px; }
+.dates label.late { color: var(--warn); }
+.dates label.late input { border-color: var(--warn); }
+@media (max-width: 520px) { .dates { width: 100%; } .dates label { flex: 1 1 140px; } .dates input { flex: 1; min-width: 0; width: auto; } }
+
+select.status { border-radius: 99px; font: 600 0.78rem var(--f-body); padding: 4px 8px; border: 0; cursor: pointer; width: 118px; }
+select.status[data-s="Done"] { background: var(--done-bg); color: var(--done); }
+select.status[data-s="In progress"] { background: var(--prog-bg); color: var(--prog); }
+select.status[data-s="Blocked"] { background: var(--block-bg); color: var(--block); }
+select.status[data-s="Not started"] { background: var(--todo-bg); color: var(--todo); }
+
+.row-acts { order: 5; margin-left: auto; display: inline-flex; gap: 6px; }
+.row-edit { font: 500 0.78rem var(--f-body); color: var(--accent); background: transparent; border: 1px solid var(--accent); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.row-edit[aria-expanded="true"] { background: var(--accent); color: var(--surface); }
+.ed-head { margin: 0; font: 600 0.95rem var(--f-display); }
+.editor { background: var(--accent-soft); border-top: 1px solid var(--line); padding-top: 14px !important; }
+.row-del { font: 500 0.78rem var(--f-body); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.row-del:hover { color: var(--block); border-color: var(--block); }
+.row-del[data-confirm] { background: var(--block); border-color: var(--block); color: var(--surface); }
+.toast button { margin-left: 12px; background: none; border: 0; color: var(--bg); font: 600 0.85rem var(--f-body); text-decoration: underline; cursor: pointer; }
+.editor { padding: 4px 14px 16px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.editor label { display: grid; gap: 4px; font-size: 0.76rem; font-weight: 600; color: var(--muted); letter-spacing: 0.03em; min-width: 0; }
+.editor label input, .editor label select { width: 100%; }
+.editor .full { grid-column: 1 / -1; }
+.editor .actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--muted); }
+
+.empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; color: var(--muted); }
+.addform { background: var(--surface); border: 1px solid var(--accent); border-radius: 10px; padding: 16px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.addform label { display: grid; gap: 4px; font-size: 0.76rem; font-weight: 600; color: var(--muted); min-width: 0; }
+.addform input, .addform select { width: 100%; }
+.addform .full { grid-column: 1 / -1; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; }
+@media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>fabrIQ Setup Tracker</h1>
+    <p class="sub">HR, IT &amp; Admin workstreams · saved in this browser · <span id="today" class="mono"></span></p>
+  </header>
+
+  <nav class="depts" id="depts" role="tablist" aria-label="Department"></nav>
+
+  <section class="summary" aria-label="Progress summary">
+    <div class="sum-top">
+      <div class="big" id="pct">–<small id="pctLabel">loading tasks</small></div>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="bar" id="bar" role="img" aria-label="Status breakdown"></div>
+    <div id="alerts" class="chips"></div>
+  </section>
+
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Search tasks, owners, notes" aria-label="Search tasks">
+    <button class="btn" id="addBtn" type="button">Add task</button>
+    <button class="btn ghost" id="manageBtn" type="button" aria-expanded="false">Departments &amp; owners</button>
+    <button class="btn ghost" id="pdfBtn" type="button" hidden>Download report</button>
+    <button class="btn ghost" id="dlBtn" type="button" hidden>Download for Excel</button>
+  </div>
+
+  <section class="manage" id="manage" hidden aria-label="Departments and owners">
+    <div><h3>Departments</h3><div class="pills" id="deptPills"></div>
+      <form class="addnew" data-listform="depts"><input id="mDept" placeholder="New department, e.g. Finance" aria-label="New department"><button class="btn" type="submit">Add</button></form></div>
+    <div><h3>Owners</h3><div class="pills" id="ownerPills"></div>
+      <form class="addnew" data-listform="owners"><input id="mOwner" placeholder="New owner, e.g. Ravi" aria-label="New owner"><button class="btn" type="submit">Add</button></form></div>
+  </section>
+
+  <form class="addform" id="addForm" hidden>
+    <label class="full">Task<input id="nTitle" required placeholder="e.g. Finalise canteen vendor"></label>
+    <label>Department<span id="nDeptWrap"></span></label>
+    <label>Workstream<input id="nGroup" list="groupList" required placeholder="e.g. Pantry & Meals"></label>
+    <label>Owner<span id="nOwnerWrap"></span></label>
+    <label>Assigned on<input id="nAssigned" type="date"></label>
+    <label>Due date<input id="nDue" type="date"></label>
+    <label>Priority<select id="nPri"><option>High</option><option selected>Medium</option><option>Low</option></select></label>
+    <div class="full" style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn ghost" type="button" id="addCancel">Cancel</button>
+      <button class="btn" type="submit">Save task</button>
+    </div>
+  </form>
+  <datalist id="groupList"></datalist>
+
+  <main id="groups">
+    <div class="empty">Tasks will appear here once they load.</div>
+  </main>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+<script>
+/* Standalone mode: tasks are saved in this browser (localStorage). */
+(function(){
+  const KEY = "fabriq-setup-tracker-v2";
+  const SEED = {"t01": {"title": "Access to building", "dept": "IT", "group": "Badge & Access", "status": "Done", "priority": "High", "order": 1.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t02": {"title": "Parking slots", "dept": "Admin", "group": "Badge & Access", "status": "In progress", "priority": "Medium", "order": 1.2, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t03": {"title": "Access to office", "dept": "IT", "group": "Badge & Access", "status": "Not started", "priority": "High", "order": 1.3, "notes": "No status in the original sheet. Confirm where this stands.", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t04": {"title": "Attendance management", "dept": "HR", "group": "Attendance", "status": "In progress", "priority": "High", "order": 2.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t05": {"title": "HR tools (systems & processes)", "dept": "HR", "group": "HR Tools", "status": "In progress", "priority": "High", "order": 3.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t06": {"title": "Coffee, tea & snacks", "dept": "Admin", "group": "Pantry & Meals", "status": "In progress", "priority": "Medium", "order": 4.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t07": {"title": "Meals", "dept": "Admin", "group": "Pantry & Meals", "status": "Not started", "priority": "Medium", "order": 4.2, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t08": {"title": "Evening / night meals", "dept": "Admin", "group": "Pantry & Meals", "status": "Not started", "priority": "Medium", "order": 4.3, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t09": {"title": "Expenses processing", "dept": "Admin", "group": "Processing", "status": "Not started", "priority": "Medium", "order": 5.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t10": {"title": "Travel & other claims", "dept": "Admin", "group": "Processing", "status": "Not started", "priority": "Low", "order": 5.2, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}, "t11": {"title": "Reception & security", "dept": "Admin", "group": "Reception & Security", "status": "Not started", "priority": "Medium", "order": 6.1, "notes": "", "owner": "Shashi", "assigned": "", "due": "", "updatedAt": "2026-09-30T07:30:00Z"}};
+  let store;
+  try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!store || typeof store !== "object") store = SEED;
+  const listeners = [];
+  function persist(){ try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
+  function emit(){ const snap = { docs: Object.keys(store).map(id => ({ id, exists: true, data: () => ({ ...store[id] }) })) }; listeners.forEach(fn => fn(snap)); }
+  const tasksCol = {
+    onSnapshot(next){ listeners.push(next); setTimeout(emit, 0); return () => {}; },
+    doc(id){ return {
+      set: async body => { store[id] = { ...body }; persist(); emit(); },
+      update: async p => { store[id] = { ...store[id], ...p }; persist(); emit(); },
+      delete: async () => { delete store[id]; persist(); emit(); }
+    }; },
+    add: async body => { const id = "t" + Date.now().toString(36); store[id] = body; persist(); emit(); return tasksCol.doc(id); }
+  };
+  const LKEY = KEY + "-lists";
+  let lists; try { lists = JSON.parse(localStorage.getItem(LKEY)); } catch (e) {}
+  const listListeners = [];
+  const listsDoc = {
+    onSnapshot(next){ listListeners.push(next); setTimeout(() => next({ exists: !!lists, data: () => lists && { ...lists } }), 0); return () => {}; },
+    set: async body => { lists = { ...body }; try { localStorage.setItem(LKEY, JSON.stringify(lists)); } catch (e) {} listListeners.forEach(fn => fn({ exists: true, data: () => ({ ...lists }) })); }
+  };
+  const db = { collection: () => tasksCol, doc: path => listsDoc };
+  const downloads = { save: async ({ filename, data }) => {
+    const url = URL.createObjectURL(new Blob([data], { type: filename.endsWith(".pdf") ? "application/pdf" : "text/csv;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000); return { status: "saved" };
+  } };
+  window.claude = { use: async name => name === "db" ? db : name === "downloads" ? downloads : null };
+})();
+</script>
+<script>
+const STATUSES = ["Not started", "In progress", "Blocked", "Done"];
+const BASE_DEPTS = ["HR", "IT", "Admin"];
+let lists = { depts: [...BASE_DEPTS], owners: ["Shashi"] };
+function uniq(a) { const seen = new Set(); return a.filter(x => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())); }
+function deptList() { return uniq([...lists.depts, ...tasks.map(t => t.dept)]); }
+function ownerList() { return uniq([...lists.owners, ...tasks.map(t => t.owner)]); }
+function deptCls(d) { return BASE_DEPTS.includes(d) ? "d-" + d : "d-other"; }
+function addableSelect(kind, id, name, value) {
+  const items = kind === "depts" ? deptList() : ownerList();
+  const blank = kind === "owners" ? `<option value="" ${!value ? "selected" : ""}>Unassigned</option>` : "";
+  return `<select id="${id}" ${name ? `name="${name}"` : ""} data-addable="${kind}" ${canWrite ? "" : "disabled"}>${blank}${items.map(x => `<option ${x === value ? "selected" : ""}>${esc(x)}</option>`).join("")}${canWrite ? `<option value="__new__">+ Add new ${kind === "depts" ? "department" : "owner"}…</option>` : ""}</select>
+    <span class="addnew" hidden><input placeholder="${kind === "depts" ? "Department name" : "Owner name"}" aria-label="New ${kind === "depts" ? "department" : "owner"}"><button class="btn" type="button" data-addnew>Add</button><button class="btn ghost" type="button" data-cancelnew>Cancel</button></span>`;
+}
+let listChain = Promise.resolve();
+function saveLists() {
+  if (!db || !canWrite) return;
+  const body = { depts: lists.depts, owners: lists.owners, updatedAt: new Date().toISOString() };
+  listChain = listChain.then(() => db.doc("settings/lists").set(body)).catch(() => toast("Couldn't save the list. Try again."));
+}
+function addToList(kind, v) {
+  v = v.trim(); if (!v) return null;
+  const existing = (kind === "depts" ? deptList() : ownerList()).find(x => x.toLowerCase() === v.toLowerCase());
+  if (existing) { if (!lists[kind].includes(existing)) { lists[kind].push(existing); saveLists(); } return existing; }
+  lists[kind].push(v); saveLists(); return v;
+}
+let dept = null;
+const S_COLOR = { "Done": "var(--done)", "In progress": "var(--prog)", "Blocked": "var(--block)", "Not started": "var(--todo)" };
+let db = null, canWrite = true, tasks = [], filter = null, openId = null, query = "", me = null, userCap = null, downloads = null;
+const names = {};
+const chains = {};
+
+const $ = s => document.querySelector(s);
+const todayISO = new Date().toISOString().slice(0, 10);
+$("#today").textContent = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+
+function toast(msg, action) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  if (action) { const b = document.createElement("button"); b.type = "button"; b.textContent = action.label; b.onclick = () => { t.hidden = true; action.fn(); }; t.appendChild(b); }
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, action ? 6000 : 1800);
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function fmtDate(d) { if (!d) return ""; const x = new Date(d + "T00:00:00"); return isNaN(x) ? d : x.toLocaleDateString("en-IN", { day: "numeric", month: "short" }); }
+function overdue(t) { return t.due && t.status !== "Done" && t.due < todayISO; }
+function daysLeft(t) {
+  if (!t.due || t.status === "Done") return null;
+  const d = Math.round((new Date(t.due + "T00:00:00") - new Date(todayISO + "T00:00:00")) / 864e5);
+  if (d < 0) return { text: `${-d}d overdue`, cls: "overdue" };
+  if (d === 0) return { text: "Due today", cls: "overdue" };
+  return { text: `${d}d left`, cls: d <= 3 ? "soon" : "" };
+}
+
+function save(id, patch) {
+  if (!db || !canWrite) return;
+  const i = tasks.findIndex(t => t.id === id);
+  if (i >= 0) tasks[i] = { ...tasks[i], ...patch };
+  const body = { ...patch, updatedAt: new Date().toISOString(), ...(me ? { updatedBy: me } : {}) };
+  chains[id] = (chains[id] || Promise.resolve()).then(() => db.collection("tasks").doc(id).update(body))
+    .catch(e => { if (e && e.code === "invalid_argument") { canWrite = false; render(); toast("You can view this tracker but not edit it"); } else toast("Couldn't save. Check your connection and try again."); });
+}
+
+function scoped() { return dept ? tasks.filter(t => t.dept === dept) : tasks; }
+function renderDepts() {
+  const tab = (key, label, list) => {
+    const d = list.filter(t => t.status === "Done").length;
+    return `<button class="dept" role="tab" data-d="${key}" aria-selected="${(dept || "") === key}"><span class="d-name">${label}</span><span class="mono">${d}/${list.length} done</span></button>`;
+  };
+  $("#depts").innerHTML = tab("", "All", tasks) + deptList().map(d => tab(d, esc(d), tasks.filter(t => t.dept === d))).join("");
+}
+function renderSummary() {
+  renderDepts();
+  const list = scoped();
+  const counts = Object.fromEntries(STATUSES.map(s => [s, list.filter(t => t.status === s).length]));
+  const total = list.length, done = counts["Done"];
+  $("#pct").innerHTML = total ? `${Math.round(done / total * 100)}%<small>${done} of ${total} done${dept ? " in " + dept : ""}</small>` : `0%<small>no tasks yet</small>`;
+  $("#bar").innerHTML = ["Done", "In progress", "Blocked", "Not started"].map(s => total && counts[s] ? `<span style="width:${counts[s] / total * 100}%;background:${S_COLOR[s]}" title="${s}: ${counts[s]}"></span>` : "").join("");
+  $("#chips").innerHTML = [`<button class="chip" data-f="" aria-pressed="${!filter}">All <span class="mono">${total}</span></button>`]
+    .concat(STATUSES.map(s => `<button class="chip" data-f="${s}" aria-pressed="${filter === s}"><i style="background:${S_COLOR[s]}"></i>${s} <span class="mono">${counts[s]}</span></button>`)).join("");
+  const od = list.filter(overdue).length, nodate = list.filter(t => !t.due && t.status !== "Done").length;
+  const a = [];
+  if (od) a.push(`<span class="alert">${od} overdue</span>`);
+  if (nodate) a.push(`<span class="alert">${nodate} open task${nodate > 1 ? "s" : ""} without a due date</span>`);
+  $("#alerts").innerHTML = a.join("");
+  $("#alerts").hidden = !a.length;
+}
+
+function rowHTML(t) {
+  const open = openId === t.id, dis = canWrite ? "" : "disabled";
+  const meta = [];
+  if (!dept && t.dept) meta.push(`<span class="tag dept ${deptCls(t.dept)}">${esc(t.dept)}</span>`);
+  if (t.owner) meta.push(`<span>${esc(t.owner)}</span>`);
+  if (t.priority === "High") meta.push(`<span class="tag high">High</span>`);
+  const dl = daysLeft(t);
+  if (dl) meta.push(`<span class="tag ${dl.cls}">${dl.text}</span>`);
+  if (t.notes && !open) meta.push(`<span title="Has notes">✎ note</span>`);
+  return `<div class="row ${t.status === "Done" ? "is-done" : ""}" data-id="${t.id}">
+    <div class="row-main">
+      <select class="status" id="st-${t.id}" data-s="${t.status}" aria-label="Status for ${esc(t.title)}" ${dis}>${STATUSES.map(s => `<option ${s === t.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <button class="row-title" type="button" aria-expanded="${open}">${esc(t.title)}</button>
+      <div class="meta">${meta.join("")}</div>
+      ${canWrite ? `<span class="row-acts"><button class="row-edit" type="button" data-edit="${t.id}" aria-expanded="${open}" aria-label="Edit ${esc(t.title)}">${open ? "Close" : "Edit"}</button><button class="row-del" type="button" data-del="${t.id}" aria-label="Remove ${esc(t.title)}" title="Remove task">Remove</button></span>` : ""}
+      <div class="dates">
+        <label for="as-${t.id}">Assigned<input type="date" id="as-${t.id}" data-k="assigned" value="${esc(t.assigned)}" ${dis}></label>
+        <label for="du-${t.id}" class="${overdue(t) ? "late" : ""}">Due<input type="date" id="du-${t.id}" data-k="due" value="${esc(t.due)}" min="${esc(t.assigned || "")}" ${dis}></label>
+      </div>
+    </div>
+    ${open ? `<form class="editor" data-form="${t.id}">
+      <p class="ed-head full">Edit task</p>
+      <label class="full">Task<input id="e-title-${t.id}" name="title" required value="${esc(t.title)}" ${dis}></label>
+      <label>Department${addableSelect("depts", "e-dept-" + t.id, "dept", t.dept)}</label>
+      <label>Workstream<input id="e-group-${t.id}" name="group" list="groupList" value="${esc(t.group)}" ${dis}></label>
+      <label>Status<select id="e-status-${t.id}" name="status" ${dis}>${STATUSES.map(x => `<option ${x === t.status ? "selected" : ""}>${x}</option>`).join("")}</select></label>
+      <label>Priority<select id="e-pri-${t.id}" name="priority" ${dis}>${["High", "Medium", "Low"].map(p => `<option ${p === t.priority ? "selected" : ""}>${p}</option>`).join("")}</select></label>
+      <label>Owner${addableSelect("owners", "e-owner-" + t.id, "owner", t.owner)}</label>
+      <label>Assigned on<input id="e-as-${t.id}" type="date" name="assigned" value="${esc(t.assigned)}" ${dis}></label>
+      <label>Due date<input id="e-du-${t.id}" type="date" name="due" value="${esc(t.due)}" ${dis}></label>
+      <label class="full">Notes / next step<textarea id="e-notes-${t.id}" name="notes" placeholder="Vendor, blocker, who you're waiting on…" ${dis}>${esc(t.notes)}</textarea></label>
+      <div class="actions">
+        <span>${t.updatedAt ? "Last updated " + new Date(t.updatedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) + (t.updatedBy && names[t.updatedBy] ? " by " + esc(names[t.updatedBy]) : "") : ""}</span>
+        ${canWrite ? `<span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn" type="submit">Save changes</button></span>` : `<button class="btn ghost" type="button" data-close>Close</button>`}
+      </div>
+    </form>` : ""}
+  </div>`;
+}
+
+function renderManage() {
+  const pill = (kind, x, n) => `<span class="pill">${esc(x)} <span class="mono">${n}</span>${canWrite ? `<button type="button" data-rm="${kind}" data-v="${esc(x)}" aria-label="Remove ${esc(x)}" title="Remove">×</button>` : ""}</span>`;
+  $("#deptPills").innerHTML = deptList().map(d => pill("depts", d, tasks.filter(t => t.dept === d).length)).join("");
+  $("#ownerPills").innerHTML = ownerList().map(o => pill("owners", o, tasks.filter(t => t.owner === o).length)).join("");
+  document.querySelectorAll("[data-listform]").forEach(f => f.hidden = !canWrite);
+}
+function renderAddSelects() {
+  if (!$("#addForm").hidden) return;
+  $("#nDeptWrap").innerHTML = addableSelect("depts", "nDept", "", dept || deptList()[0]);
+  $("#nOwnerWrap").innerHTML = addableSelect("owners", "nOwner", "", "Shashi");
+}
+function render() {
+  renderSummary();
+  renderManage();
+  renderAddSelects();
+  const groups = [];
+  const byGroup = {};
+  [...tasks].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).forEach(t => {
+    const g = t.group || "Other";
+    if (!byGroup[g]) { byGroup[g] = []; groups.push(g); }
+    byGroup[g].push(t);
+  });
+  $("#groupList").innerHTML = groups.map(g => `<option value="${esc(g)}">`).join("");
+  $("#addBtn").hidden = !canWrite;
+  if (!tasks.length) {
+    $("#groups").innerHTML = `<div class="empty">No tasks yet. Use <strong>Add task</strong> to create your first one.</div>`;
+    return;
+  }
+  const q = query.toLowerCase();
+  const html = groups.map(g => {
+    const all = byGroup[g].filter(t => !dept || t.dept === dept);
+    if (!all.length) return "";
+    const shown = all.filter(t => (!filter || t.status === filter) && (!q || [t.title, t.owner, t.notes, t.dept, g].join(" ").toLowerCase().includes(q)));
+    if (!shown.length) return "";
+    const d = all.filter(t => t.status === "Done").length;
+    return `<section class="group"><div class="g-head"><h2>${esc(g)}</h2><span class="mono">${d}/${all.length}</span></div><div class="list">${shown.map(rowHTML).join("")}</div></section>`;
+  }).join("");
+  $("#groups").innerHTML = html ? `<div style="display:grid;gap:20px">${html}</div>` : `<div class="empty">Nothing matches this filter.</div>`;
+}
+
+// events
+$("#depts").addEventListener("click", e => { const b = e.target.closest(".dept"); if (!b) return; dept = b.dataset.d || null; openId = null; render(); });
+$("#chips").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; filter = b.dataset.f || null; render(); });
+$("#q").addEventListener("input", e => { query = e.target.value; render(); });
+$("#groups").addEventListener("change", e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  const id = row.dataset.id;
+  if (e.target.classList.contains("status")) { save(id, { status: e.target.value }); render(); toast("Marked " + e.target.value); return; }
+  const k = e.target.dataset.k; if (!k || k === "notes") return;
+  const v = e.target.value.trim();
+  if (k === "title" && !v) { toast("Task name can't be empty"); render(); return; }
+  const cur = tasks.find(t => t.id === id) || {};
+  const a = k === "assigned" ? v : cur.assigned, d = k === "due" ? v : cur.due;
+  if (a && d && d < a) { toast("Due date can't be before the assigned date"); render(); return; }
+  save(id, { [k]: v }); render(); toast("Saved");
+});
+let noteTimer;
+$("#groups").addEventListener("input", e => {
+  if (e.target.dataset.k !== "notes") return;
+  const id = e.target.closest(".row").dataset.id, v = e.target.value;
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => save(id, { notes: v }), 700);
+});
+$("#groups").addEventListener("click", e => {
+  const row = e.target.closest(".row"); if (!row) return;
+  if (e.target.closest(".row-title")) { openId = openId === row.dataset.id ? null : row.dataset.id; render(); return; }
+  if (e.target.closest("[data-close]")) { openId = null; render(); return; }
+  if (e.target.closest("[data-edit]")) { openId = openId === row.dataset.id ? null : row.dataset.id; render(); const f = document.querySelector(`[data-form="${openId}"] input[name=title]`); if (f) f.focus(); return; }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    if (del.dataset.confirm) {
+      const id = del.dataset.del, removed = tasks.find(t => t.id === id);
+      tasks = tasks.filter(t => t.id !== id); if (openId === id) openId = null; render();
+      db.collection("tasks").doc(id).delete().then(() => {
+        toast(`Removed "${removed ? removed.title : "task"}"`, removed ? { label: "Undo", fn: () => {
+          const { id: _i, ...body } = removed;
+          db.collection("tasks").doc(id).set(body).then(() => toast("Task restored")).catch(() => toast("Couldn't restore the task."));
+        } } : null);
+      }).catch(() => toast("Couldn't remove the task. Try again."));
+    } else {
+      del.dataset.confirm = "1"; const orig = del.textContent; del.textContent = "Confirm remove";
+      setTimeout(() => { if (del.isConnected) { delete del.dataset.confirm; del.textContent = orig; } }, 4000);
+    }
+  }
+});
+document.addEventListener("change", e => {
+  const sel = e.target.closest("select[data-addable]"); if (!sel) return;
+  const box = sel.nextElementSibling;
+  if (sel.value === "__new__") { sel.dataset.prev = sel.dataset.prev || ""; box.hidden = false; box.querySelector("input").focus(); }
+  else { sel.dataset.prev = sel.value; box.hidden = true; }
+}, true);
+document.addEventListener("focusin", e => { const sel = e.target.closest("select[data-addable]"); if (sel && sel.value !== "__new__") sel.dataset.prev = sel.value; });
+function finishAddNew(box, ok) {
+  const sel = box.previousElementSibling, input = box.querySelector("input");
+  if (ok) {
+    const v = addToList(sel.dataset.addable, input.value);
+    if (!v) { toast("Type a name first"); input.focus(); return; }
+    if (![...sel.options].some(o => o.value === v)) { const o = new Option(v, v); sel.insertBefore(o, sel.querySelector('option[value="__new__"]')); }
+    sel.value = v; toast(`Added ${v}`);
+  } else sel.value = sel.dataset.prev || (sel.options[0] && sel.options[0].value) || "";
+  input.value = ""; box.hidden = true;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-addnew]"), c = e.target.closest("[data-cancelnew]");
+  if (a) { e.preventDefault(); finishAddNew(a.closest(".addnew"), true); }
+  else if (c) { e.preventDefault(); finishAddNew(c.closest(".addnew"), false); }
+});
+document.addEventListener("keydown", e => {
+  const box = e.target.closest && e.target.closest("span.addnew"); if (!box) return;
+  if (e.key === "Enter") { e.preventDefault(); finishAddNew(box, true); }
+  if (e.key === "Escape") { e.preventDefault(); finishAddNew(box, false); }
+});
+$("#manageBtn").addEventListener("click", () => { const m = $("#manage"); m.hidden = !m.hidden; $("#manageBtn").setAttribute("aria-expanded", String(!m.hidden)); });
+document.querySelectorAll("[data-listform]").forEach(f => f.addEventListener("submit", e => {
+  e.preventDefault(); const input = f.querySelector("input"); const kind = f.dataset.listform;
+  const v = addToList(kind, input.value); if (!v) return;
+  input.value = ""; render(); toast(`Added ${v}`);
+}));
+$("#manage").addEventListener("click", e => {
+  const b = e.target.closest("[data-rm]"); if (!b) return;
+  const kind = b.dataset.rm, v = b.dataset.v, field = kind === "depts" ? "dept" : "owner";
+  const n = tasks.filter(t => t[field] === v).length;
+  if (n) { toast(`${n} task${n > 1 ? "s" : ""} still use ${v}. Move them first.`); return; }
+  if (kind === "depts" && dept === v) dept = null;
+  lists[kind] = lists[kind].filter(x => x !== v); saveLists(); render(); toast(`Removed ${v}`);
+});
+$("#groups").addEventListener("submit", e => {
+  const f = e.target.closest("[data-form]"); if (!f) return;
+  e.preventDefault();
+  const id = f.dataset.form, fd = new FormData(f), patch = {};
+  ["title", "dept", "group", "status", "priority", "owner", "assigned", "due", "notes"].forEach(k => patch[k] = String(fd.get(k) ?? "").trim());
+  if (patch.dept === "__new__" || patch.owner === "__new__") { toast("Finish adding the new name, or pick one from the list"); return; }
+  if (!patch.title) { toast("Task name can't be empty"); return; }
+  if (patch.assigned && patch.due && patch.due < patch.assigned) { toast("Due date can't be before the assigned date"); return; }
+  const cur = tasks.find(t => t.id === id) || {};
+  const changed = Object.fromEntries(Object.entries(patch).filter(([k, v]) => (cur[k] ?? "") !== v));
+  openId = null;
+  if (!Object.keys(changed).length) { render(); toast("No changes"); return; }
+  save(id, changed); render(); toast("Changes saved");
+});
+$("#addBtn").addEventListener("click", () => { renderAddSelects(); $("#addForm").hidden = false; if (!$("#nAssigned").value) $("#nAssigned").value = todayISO; $("#nTitle").focus(); });
+$("#addCancel").addEventListener("click", () => { $("#addForm").hidden = true; renderAddSelects(); });
+$("#addForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (!db) return;
+  const group = $("#nGroup").value.trim();
+  const inGroup = tasks.filter(t => t.group === group);
+  const order = inGroup.length ? Math.max(...inGroup.map(t => t.order || 0)) + 0.1 : (tasks.length ? Math.max(...tasks.map(t => Math.floor(t.order || 0))) + 1 : 1);
+  if ($("#nDept").value === "__new__" || $("#nOwner").value === "__new__") { toast("Finish adding the new name, or pick one from the list"); return; }
+  const body = { title: $("#nTitle").value.trim(), dept: $("#nDept").value, group, owner: $("#nOwner").value.trim(), assigned: $("#nAssigned").value, due: $("#nDue").value, priority: $("#nPri").value, status: "Not started", notes: "", order, updatedAt: new Date().toISOString(), ...(me ? { updatedBy: me } : {}) };
+  if (body.assigned && body.due && body.due < body.assigned) { toast("Due date can't be before the assigned date"); return; }
+  try { await db.collection("tasks").add(body); $("#addForm").reset(); $("#addForm").hidden = true; renderAddSelects(); toast("Task added"); }
+  catch (err) { toast(err && err.code === "quota_exceeded" ? "Tracker is full. Delete old tasks first." : "Couldn't add the task. Try again."); }
+});
+
+function csvCell(v) { const s = String(v ?? ""); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+$("#dlBtn").addEventListener("click", async () => {
+  if (!downloads) return;
+  const head = ["S.no", "Department", "Workstream", "Task", "Status", "Priority", "Owner", "Assigned on", "Due date", "Days left", "Notes", "Last updated", "Updated by"];
+  const rows = [...scoped()].sort((a, b) => (a.order ?? 999) - (b.order ?? 999)).map((t, i) => {
+    const dl = daysLeft(t);
+    return [i + 1, t.dept, t.group, t.title, t.status, t.priority, t.owner, t.assigned, t.due, dl ? dl.text : "", t.notes,
+      t.updatedAt ? new Date(t.updatedAt).toLocaleString("en-IN") : "", names[t.updatedBy] || ""];
+  });
+  const csv = "﻿" + [head, ...rows].map(r => r.map(csvCell).join(",")).join("\r\n");
+  try { await downloads.save({ filename: `fabriq-setup-tracker${dept ? "-" + dept : ""}-${todayISO}.csv`, data: csv }); toast("Downloaded"); }
+  catch (e) { if (e && e.code !== "declined") toast("Download isn't available here right now"); }
+});
+
+function fullDate(d) { if (!d) return "-"; const x = new Date(d + "T00:00:00"); return isNaN(x) ? d : x.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); }
+const PDF_S = { "Done": [29, 122, 76], "In progress": [31, 95, 191], "Blocked": [179, 38, 30], "Not started": [93, 103, 120] };
+$("#pdfBtn").addEventListener("click", async () => {
+  if (!downloads) return;
+  if (!window.jspdf || !window.jspdf.jsPDF) { toast("The report tool didn't load. Check your connection and reload."); return; }
+  const btn = $("#pdfBtn"); btn.disabled = true; btn.textContent = "Preparing…";
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+    const W = doc.internal.pageSize.getWidth(), M = 36;
+    const list = [...scoped()].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
+    const cnt = s => list.filter(t => t.status === s).length;
+    const total = list.length, done = cnt("Done"), od = list.filter(overdue).length;
+    const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
+
+    doc.setFont("helvetica", "bold"); doc.setFontSize(18); doc.setTextColor(23, 32, 46);
+    doc.text("fabrIQ Setup Tracker - Status Report", M, 48);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(93, 103, 120);
+    doc.text(`${dept ? dept + " department" : "HR, IT & Admin"}  |  As of ${today}  |  Prepared by Shashi, Head of HR, IT & Admin`, M, 66);
+
+    doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(23, 32, 46);
+    doc.text(`${total ? Math.round(done / total * 100) : 0}% complete  (${done} of ${total} tasks done)`, M, 94);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(93, 103, 120);
+    doc.text(`In progress: ${cnt("In progress")}   Blocked: ${cnt("Blocked")}   Not started: ${cnt("Not started")}   Overdue: ${od}`, M, 110);
+
+    // progress bar
+    let x = M; const bw = W - 2 * M;
+    ["Done", "In progress", "Blocked", "Not started"].forEach(st => { const w = total ? cnt(st) / total * bw : 0; if (w) { doc.setFillColor(...PDF_S[st]); doc.rect(x, 118, w, 6, "F"); x += w; } });
+
+    const depts = dept ? [dept] : deptList();
+    doc.autoTable({
+      startY: 138, margin: { left: M, right: M }, theme: "grid",
+      head: [["Department", "Total", "Done", "In progress", "Blocked", "Not started", "Overdue", "% done"]],
+      body: depts.map(d => { const l = list.filter(t => t.dept === d); const c = s => l.filter(t => t.status === s).length;
+        return [d, l.length, c("Done"), c("In progress"), c("Blocked"), c("Not started"), l.filter(overdue).length, l.length ? Math.round(c("Done") / l.length * 100) + "%" : "-"]; }),
+      styles: { fontSize: 9, cellPadding: 5, lineColor: [221, 225, 232] },
+      headStyles: { fillColor: [23, 32, 46], textColor: 255 },
+      columnStyles: { 0: { fontStyle: "bold" } }
+    });
+
+    depts.forEach(d => {
+      const l = list.filter(t => t.dept === d);
+      if (!l.length) return;
+      let y = doc.lastAutoTable.finalY + 24;
+      if (y > doc.internal.pageSize.getHeight() - 90) { doc.addPage(); y = 48; }
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(23, 32, 46);
+      doc.text(`${d} tasks`, M, y);
+      doc.autoTable({
+        startY: y + 8, margin: { left: M, right: M }, theme: "grid",
+        head: [["Workstream", "Task", "Status", "Priority", "Owner", "Assigned", "Due", "Days left", "Notes / next step"]],
+        body: l.map(t => { const dl = daysLeft(t); return [t.group || "", t.title || "", t.status || "", t.priority || "", t.owner || "", fullDate(t.assigned), fullDate(t.due), dl ? dl.text : (t.status === "Done" ? "Done" : "-"), t.notes || ""]; }),
+        styles: { fontSize: 8.5, cellPadding: 4, lineColor: [221, 225, 232], valign: "top" },
+        headStyles: { fillColor: [236, 238, 242], textColor: [23, 32, 46] },
+        columnStyles: { 0: { cellWidth: 88 }, 1: { cellWidth: 130, fontStyle: "bold" }, 2: { cellWidth: 62 }, 3: { cellWidth: 48 }, 4: { cellWidth: 56 }, 5: { cellWidth: 64 }, 6: { cellWidth: 64 }, 7: { cellWidth: 58 } },
+        didParseCell: c => {
+          if (c.section !== "body") return;
+          if (c.column.index === 2 && PDF_S[c.cell.raw]) { c.cell.styles.textColor = PDF_S[c.cell.raw]; c.cell.styles.fontStyle = "bold"; }
+          if (c.column.index === 7 && /overdue|today/i.test(c.cell.raw)) { c.cell.styles.textColor = [154, 91, 0]; c.cell.styles.fontStyle = "bold"; }
+        }
+      });
+    });
+
+    const pages = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(150); doc.text(`Page ${i} of ${pages}`, W - M, doc.internal.pageSize.getHeight() - 18, { align: "right" }); }
+
+    await downloads.save({ filename: `fabriq-status-report${dept ? "-" + dept : ""}-${todayISO}.pdf`, data: doc.output("arraybuffer") });
+    toast("Report downloaded");
+  } catch (e) { if (!(e && e.code === "declined")) toast("Couldn't create the report. Try again."); }
+  finally { btn.disabled = false; btn.textContent = "Download report"; }
+});
+async function resolveNames() {
+  if (!userCap) return;
+  const ids = [...new Set(tasks.map(t => t.updatedBy).filter(id => id && !(id in names)))];
+  if (!ids.length) return;
+  try { const ps = await userCap.profiles(ids); ids.forEach(id => names[id] = (ps[id] && ps[id].name) || "Someone"); if (openId) render(); } catch {}
+}
+
+(async () => {
+  const [d, user, dls] = await Promise.all([window.claude?.use?.("db"), window.claude?.use?.("user"), window.claude?.use?.("downloads")]);
+  db = d; userCap = user; downloads = dls;
+  $("#dlBtn").hidden = !downloads; $("#pdfBtn").hidden = !downloads;
+  if (!db) { $("#groups").innerHTML = `<div class="empty">Sign in to claude.ai to see and update this tracker.</div>`; $("#addBtn").hidden = true; return; }
+  if (user) { try { const c = await user.can("data.write"); if (c === false) canWrite = false; } catch {} try { me = await user.id(); } catch {} }
+  db.doc("settings/lists").onSnapshot(snap => {
+    const d = snap.exists ? snap.data() : null;
+    if (d) lists = { depts: Array.isArray(d.depts) ? [...d.depts] : [...BASE_DEPTS], owners: Array.isArray(d.owners) ? [...d.owners] : ["Shashi"] };
+    if (!openId) render(); else renderSummary();
+  }, () => {});
+  db.collection("tasks").onSnapshot(snap => {
+    tasks = snap.docs.map(s => ({ id: s.id, ...s.data() }));
+    resolveNames();
+    const active = document.activeElement;
+    if (openId || (active && (active.tagName === "TEXTAREA" || active.tagName === "INPUT") && active.closest(".row"))) { renderSummary(); renderManage(); return; }
+    render();
+  }, () => { $("#groups").innerHTML = `<div class="empty">The tracker couldn't load. Reload the page to try again.</div>`; });
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,43 @@
+{
+  "name": "fabriq-setup-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "dev": "concurrently -k -n api,web \"node --watch server/index.js\" \"vite --host 127.0.0.1\"",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test --test-concurrency=1 --test-timeout=60000 tests/*.test.js",
+    "test:e2e": "playwright test",
+    "test:local": "npm test && npm run build && npm run test:e2e",
+    "test:postgres": "npm run build && node scripts/test-postgres.js",
+    "test:vercel": "node scripts/test-vercel.js",
+    "check": "npm test && npm run build",
+    "backup": "node scripts/backup.js",
+    "user:reset": "node scripts/reset-password.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.2.1",
+    "helmet": "^8.1.0",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.2",
+    "lucide-react": "^0.577.0",
+    "@electric-sql/pglite": "^0.3.14",
+    "pg": "^8.16.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@vitejs/plugin-react": "^5.1.4",
+    "concurrently": "^9.2.1",
+    "supertest": "^7.2.2",
+    "vite": "^7.3.1"
+  }
+}

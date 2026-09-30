@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react';
+import { Plus, X, UsersRound, Activity, SlidersHorizontal, Copy, KeyRound, ShieldCheck } from 'lucide-react';
+import Modal from './Modal.jsx';
+import { api } from '../api.js';
+
+function temporaryPassword() {
+  const bytes = crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_');
+}
+
+export default function Settings({ initialTab, user, data, onRefresh, onClose, onToast }) {
+  const [tab, setTab] = useState(initialTab);
+  const [busy, setBusy] = useState(false);
+  return <Modal wide title="Workspace settings" subtitle="Manage the people and details behind the work." onClose={onClose} busy={busy}><nav className="settings-tabs" aria-label="Workspace settings">{[['catalog', 'Departments & owners', SlidersHorizontal], ['users', 'Access', UsersRound], ['activity', 'Activity log', Activity]].map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)} disabled={busy}><Icon size={15} />{label}</button>)}</nav>
+    {tab === 'catalog' && <Catalog data={data} onRefresh={onRefresh} busy={busy} setBusy={setBusy} onToast={onToast} />}
+    {tab === 'users' && <UserAccess currentUser={user} busy={busy} setBusy={setBusy} onToast={onToast} />}
+    {tab === 'activity' && <ActivityLog />}
+  </Modal>;
+}
+
+function Catalog({ data, onRefresh, busy, setBusy, onToast }) {
+  const [error, setError] = useState('');
+  async function add(event, kind) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = new FormData(form).get('name').trim();
+    setBusy(true); setError('');
+    try { await api(`/${kind}`, { method: 'POST', body: { name } }); form.reset(); await onRefresh(); onToast('Added to the workspace.'); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function remove(kind, item) {
+    setBusy(true); setError('');
+    try { await api(`/${kind}/${item.id}`, { method: 'DELETE', body: {} }); await onRefresh(); onToast(`${item.name} removed.`); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  return <>{error && <div className="form-error" role="alert">{error}</div>}<div className="catalog-grid">{[['departments', 'Departments', 'departmentId', 'e.g. Finance'], ['owners', 'Task owners', 'ownerId', 'e.g. Ravi']].map(([kind, title, field, placeholder]) => <section key={kind}><h3>{title}</h3><p className="muted">{kind === 'departments' ? 'Organise tasks by team.' : 'Owners are names for assigning work; login accounts are managed under Access.'}</p><div className="catalog-pills">{data[kind].map((item) => { const count = data.tasks.filter((task) => task[field] === item.id).length; return <span className="catalog-pill" key={item.id}>{item.name}<small>{count}</small><button aria-label={`Remove ${item.name}`} title={count ? 'Reassign its tasks before removing' : `Remove ${item.name}`} onClick={() => remove(kind, item)} disabled={busy || count > 0}><X size={13} /></button></span>; })}</div><form className="inline-form" onSubmit={(event) => add(event, kind)}><input name="name" aria-label={`New ${kind === 'departments' ? 'department' : 'owner'}`} placeholder={placeholder} required maxLength={80} /><button className="button primary small" disabled={busy}><Plus size={15} />Add</button></form></section>)}</div><p className="settings-note">An item used by a task stays available until you reassign those tasks.</p></>;
+}
+
+function UserAccess({ currentUser, busy, setBusy, onToast }) {
+  const [users, setUsers] = useState(null);
+  const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [password, setPassword] = useState(temporaryPassword);
+  const [credentials, setCredentials] = useState(null);
+  async function load() { const result = await api('/users'); setUsers(result.users); }
+  useEffect(() => { load().catch((error) => setError(error.message)); }, []);
+  async function create(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const fields = { name: form.get('name').trim(), email: form.get('email').trim(), role: form.get('role'), password };
+    setBusy(true); setError('');
+    try { await api('/users', { method: 'POST', body: fields }); setCredentials({ email: fields.email, password }); setCreating(false); setPassword(temporaryPassword()); await load(); onToast('Account created. Share the temporary login privately.'); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function update(user, fields) {
+    setBusy(true); setError('');
+    try { await api(`/users/${user.id}`, { method: 'PATCH', body: fields }); await load(); onToast('Account updated.'); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function reset(user) {
+    if (!window.confirm(`Reset the password for ${user.name}? Their existing sessions will be signed out.`)) return;
+    setBusy(true); setError('');
+    const password = temporaryPassword();
+    try { await api(`/users/${user.id}/password`, { method: 'POST', body: { password } }); setCredentials({ email: user.email, password }); await load(); onToast('Temporary password created.'); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(`fabrIQ Setup Tracker\n${window.location.origin}\nEmail: ${credentials.email}\nTemporary password: ${credentials.password}\nChange your password on first sign-in.`); onToast('Login details copied.'); }
+    catch { onToast('Select and copy the login details shown here.'); }
+  }
+  return <div className="access-panel"><div className="settings-section-heading"><div><h3>Who has access</h3><p className="muted">HR admins manage tasks and accounts. Viewers can read tasks and download reports.</p></div><button className="button primary small" onClick={() => { setCreating(!creating); setCredentials(null); }} disabled={busy}><Plus size={15} />Add person</button></div>
+    {error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load().then(() => setError('')).catch((error) => setError(error.message))}>Retry</button></div>}
+    {credentials && <div className="credentials-box"><div><ShieldCheck size={17} /><strong>Temporary login</strong><button className="icon-button" aria-label="Dismiss login details" onClick={() => setCredentials(null)}><X size={15} /></button></div><dl><dt>Email</dt><dd>{credentials.email}</dd><dt>Password</dt><dd className="secret-value">{credentials.password}</dd></dl><p>Share these privately. The user must change their password on first sign-in.</p><button className="button small" onClick={copy}><Copy size={14} />Copy login details</button></div>}
+    {creating && <form className="create-user-form" onSubmit={create}><div className="task-form"><label>Name<input name="name" required maxLength={80} autoFocus placeholder="e.g. Shashi" /></label><label>Email<input name="email" type="email" required maxLength={254} placeholder="shashi@example.com" /></label><label>Access<select name="role" aria-label="Access" defaultValue="viewer"><option value="viewer">Viewer — read and export</option><option value="admin">HR admin — manage workspace</option></select></label><label>Temporary password<input name="password" aria-label="Temporary password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={12} maxLength={128} autoComplete="off" /><small>Must be at least 12 characters.</small></label><div className="form-actions full"><button className="button small" type="button" onClick={() => setCreating(false)} disabled={busy}>Cancel</button><button className="button primary small" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button></div></div></form>}
+    {!users ? <p className="muted">Loading accounts…</p> : <div className="user-list">{users.map((user) => <div className={`user-row ${user.active ? '' : 'disabled-user'}`} key={user.id}><div className="user-info"><strong>{user.name}{user.id === currentUser.id && <small> You</small>}</strong><span>{user.email}</span>{!user.active && <span className="disabled-tag">Disabled</span>}</div><select aria-label={`Access for ${user.name}`} value={user.role} disabled={busy || user.id === currentUser.id} onChange={(event) => update(user, { role: event.target.value })}><option value="viewer">Viewer</option><option value="admin">HR admin</option></select><button className="icon-button" aria-label={`Reset password for ${user.name}`} title="Reset password" onClick={() => reset(user)} disabled={busy || user.id === currentUser.id}><KeyRound size={16} /></button><button className="button small" onClick={() => update(user, { active: !user.active })} disabled={busy || user.id === currentUser.id}>{user.active ? 'Disable' : 'Enable'}</button></div>)}</div>}
+    <p className="settings-note">New accounts start with a temporary password. Changing access or disabling an account signs out its existing sessions.</p>
+  </div>;
+}
+
+function ActivityLog() {
+  const [entries, setEntries] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  async function load(before) {
+    setLoading(true); setError('');
+    try { const result = await api(`/audit${before ? `?before=${before}` : ''}`); setEntries((previous) => before ? [...previous, ...result.entries] : result.entries); setHasMore(result.hasMore); }
+    catch (error) { setError(error.message); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, []);
+  return <div className="activity-panel"><h3>A record of the work</h3><p className="muted">Task changes, account updates and password resets are recorded here.</p>{error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load()}>Retry</button></div>}<div className="activity-list">{entries.map((entry) => <details key={entry.id} className="activity-entry"><summary><span className="activity-dot" /><span><strong>{entry.actor}</strong> {entry.action} <strong>{entry.entityName}</strong><small>{entry.entityType} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></span></summary><AuditDetails entry={entry} /></details>)}</div>{loading && <p className="muted">Loading activity…</p>}{!loading && !error && !entries.length && <p className="muted">No activity yet.</p>}{hasMore && <button className="button small" onClick={() => load(entries.at(-1)?.id)} disabled={loading}>Load older activity</button>}</div>;
+}
+
+function AuditDetails({ entry }) {
+  const ignored = new Set(['id', 'version', 'order', 'departmentId', 'ownerId', 'createdAt', 'updatedAt', 'updatedBy']);
+  const keys = [...new Set([...Object.keys(entry.before || {}), ...Object.keys(entry.after || {})])].filter((key) => !ignored.has(key) && JSON.stringify(entry.before?.[key]) !== JSON.stringify(entry.after?.[key]));
+  if (!keys.length) return <p className="audit-detail">This action does not expose password or session data.</p>;
+  const text = (value) => value === undefined || value === null || value === '' ? '—' : typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value);
+  return <div className="audit-detail"><table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{keys.map((key) => <tr key={key}><td>{key}</td><td>{text(entry.before?.[key])}</td><td>{text(entry.after?.[key])}</td></tr>)}</tbody></table></div>;
+}

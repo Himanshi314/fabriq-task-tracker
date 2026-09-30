@@ -1,0 +1,13 @@
+.tools
+.env*
+.local-credentials.txt
+data
+backups
+tests
+e2e
+playwright-report
+test-results
+fabriq-setup-tracker.html
+server/seed.json
+.git
+node_modules
