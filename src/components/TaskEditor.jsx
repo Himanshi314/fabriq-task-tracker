@@ -57,6 +57,41 @@ export function TaskDetails({ task, onClose }) {
   </Modal>;
 }
 
+// Assignees report progress on their own tasks: status and notes only.
+export function UpdateTask({ task, onSave, onClose, onReload }) {
+  const [form, setForm] = useState({ status: task.status, notes: task.notes });
+  const [current, setCurrent] = useState(task);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [conflict, setConflict] = useState(false);
+  const change = (event) => setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }));
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try { await onSave(current.id, { ...form, version: current.version }); onClose(); }
+    catch (error) { setError(error.message); if (error.status === 409) setConflict(true); }
+    finally { setBusy(false); }
+  }
+  async function reload() {
+    setBusy(true);
+    try {
+      const latest = await onReload(current.id);
+      if (!latest) { setError('This task is no longer assigned to you. Close this window to continue.'); return; }
+      setCurrent(latest); setForm({ status: latest.status, notes: latest.notes }); setConflict(false); setError('');
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  return <Modal wide title={current.title} subtitle={`${current.department} · ${current.workstream}`} onClose={onClose} busy={busy}>
+    <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><div className="detail-item"><UserRound size={16} /><span>{current.owner || 'Unassigned'}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Assigned: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
+    <form className="task-form update-task-form" onSubmit={submit}>
+      <label className="full">Status<select name="status" aria-label="Status" value={form.status} onChange={change} autoFocus>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select></label>
+      <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything HR should know?" /></label>
+      {error && <div className="form-error full" role="alert">{error}{conflict && <button className="button small" type="button" disabled={busy} onClick={reload}>Load latest task</button>}</div>}
+      <div className="form-actions full"><span className="muted">HR sees your update right away.</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : 'Save update'}</button></div>
+    </form>
+  </Modal>;
+}
+
 export function DeleteTask({ task, onDelete, onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

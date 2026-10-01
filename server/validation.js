@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATUSES, PRIORITIES } from '../shared/constants.js';
+import { STATUSES, PRIORITIES, ROLES } from '../shared/constants.js';
 
 const name = z.string().trim().min(1).max(80);
 const date = z.string().refine((value) => {
@@ -21,12 +21,14 @@ export const taskSchema = z.object({
   notes: z.string().max(10000),
 }).strict();
 export const patchTaskSchema = taskSchema.partial().extend({ version: versionSchema }).strict();
+// Assignees can only report progress on their own tasks.
+export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true }).partial().extend({ version: versionSchema }).strict();
 export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128) }).strict();
 export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema }).strict();
 export const catalogSchema = z.object({ name }).strict();
-export const createUserSchema = z.object({ name, email: z.email().trim().toLowerCase().max(254), role: z.enum(['admin', 'viewer']), password: passwordSchema }).strict();
-export const patchUserSchema = z.object({ name: name.optional(), role: z.enum(['admin', 'viewer']).optional(), active: z.boolean().optional() }).strict().refine((value) => Object.keys(value).length > 0, 'Provide a change.');
+export const createUserSchema = z.object({ name, email: z.email().trim().toLowerCase().max(254), role: z.enum(ROLES), ownerId: z.uuid().optional(), password: passwordSchema }).strict();
+export const patchUserSchema = z.object({ name: name.optional(), role: z.enum(ROLES).optional(), ownerId: z.uuid().optional(), active: z.boolean().optional() }).strict().refine((value) => Object.keys(value).length > 0, 'Provide a change.');
 
 export function validateDates(task) {
   if (task.assigned && task.due && task.due < task.assigned) {

@@ -77,4 +77,14 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+export function requireReader(req, res, next) {
+  if (!['admin', 'viewer'].includes(req.user.role)) return res.status(403).json({ error: 'Viewer access is required.' });
+  next();
+}
+
+export function requireTaskUpdater(req, res, next) {
+  if (!['admin', 'assignee'].includes(req.user.role)) return res.status(403).json({ error: 'You do not have access to update tasks.' });
+  next();
+}
+
 export const sessionPayload = (user, csrfToken) => ({ user: publicUser(user), csrfToken });

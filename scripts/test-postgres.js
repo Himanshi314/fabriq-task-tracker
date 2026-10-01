@@ -30,7 +30,7 @@ async function run(command, args) {
 try {
   await postgres.initialise(); await postgres.start(); await postgres.createDatabase('fabriq_qa');
   console.log('Running the full API and browser simulation against disposable local PostgreSQL 17.');
-  await run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=60000', 'tests/api.test.js', 'tests/complete-api.test.js', 'tests/production.test.js']);
+  await run(process.execPath, ['--test', '--test-concurrency=1', '--test-timeout=60000', 'tests/api.test.js', 'tests/complete-api.test.js', 'tests/assignee.test.js', 'tests/production.test.js']);
   await run(process.execPath, ['node_modules/@playwright/test/cli.js', 'test']);
 } catch (error) {
   console.error(error.message);

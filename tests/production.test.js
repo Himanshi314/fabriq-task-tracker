@@ -97,8 +97,8 @@ test('multiple PostgreSQL cold starts stay free of reference data and create onl
     assert.equal(Number((await instances[0].prepare('SELECT count(*) AS count FROM owners').get()).count), 0);
     assert.equal(Number((await instances[0].prepare('SELECT count(*) AS count FROM users').get()).count), 1);
     assert.equal(Number((await instances[0].prepare('SELECT count(*) AS count FROM departments').get()).count), 3);
-    const schema = (await instances[0].prepare('SELECT * FROM schema_migrations').all());
-    assert.deepEqual(schema, [{ version: 1 }]);
+    const schema = (await instances[0].prepare('SELECT * FROM schema_migrations ORDER BY version').all());
+    assert.deepEqual(schema, [{ version: 1 }, { version: 2 }]);
     const app = await createApp(instances[0], config);
     const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ email: 'shashi@example.com', password });
     assert.equal(login.status, 200); assert.equal(login.body.user.mustChangePassword, true);

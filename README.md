@@ -1,12 +1,13 @@
 # fabrIQ Setup Tracker
 
-React + Node.js task tracker based on `fabriq-setup-tracker.html`, with shared PostgreSQL storage, sign-in, HR admin access, viewer access and activity history. The 11 reference tasks are available in local development. Production starts without tasks or owners and is prepared for a small personal project on Vercel with a free Neon database.
+React + Node.js task tracker based on `fabriq-setup-tracker.html`, with shared PostgreSQL storage, sign-in, HR admin, assignee and viewer access, and activity history. The 11 reference tasks are available in local development. Production starts without tasks or owners and is prepared for a small personal project on Vercel with a free Neon database.
 
 ## Features
 
 - Department tabs, completed/total counts, progress dashboard and status filters.
 - Workstream lists, search, owner filters, overdue alerts and missing due-date alerts.
 - HR admins create, edit, delete and change task statuses. Viewers read details and export reports.
+- Assignees see only the tasks assigned to them and can update just their status and notes.
 - Department, workstream, title, status, priority, owner, assigned date, due date and notes on every task.
 - Admins manage departments/owners, create accounts, change roles, disable accounts and reset passwords.
 - Excel CSV and PDF reports with completion, counts, overdue tasks, department summaries and detailed task tables.
@@ -85,9 +86,11 @@ Application admin access is separate from hosting ownership. If the Vercel and N
 
 HR admins manage all departments. The task department **Admin** is a category; the login role **HR admin** determines permissions. Owner names are separate from login accounts, so someone can own work without an account.
 
+To let someone mark their own work as done, create an account with **Assignee** access in **Manage access**. The account is linked to a task owner: pick one, or leave the default to reuse or add an owner with the person's name. Assignees only see tasks whose owner is that name, and can change only the status and notes of those tasks. They cannot add, delete or reassign tasks, download reports, or open settings and the activity log. Every assignee update is recorded in the activity log under their name. Reassigning a task to another owner removes it from their list. An owner linked to an assignee account cannot be removed until the account is changed.
+
 Click a title or pencil to edit details, or change status directly in the list. Reports include every task in the selected department (or all departments); search/status/owner filters do not limit exports.
 
-New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user or changing roles revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
+New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user, changing roles or changing an assignee's linked owner revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
 
 Used departments and owners cannot be removed until their tasks are reassigned. Deleting a task requires confirmation and records its previous details in the activity log.
 

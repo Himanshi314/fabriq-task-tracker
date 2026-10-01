@@ -67,56 +67,70 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 1) throw new Error('This database was created by a newer app version.');
-    if (version === 1) return;
-    await db.exec(`
-      CREATE TABLE departments (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order SERIAL);
-      CREATE UNIQUE INDEX departments_name ON departments(lower(name));
-      CREATE TABLE owners (id TEXT PRIMARY KEY, name TEXT NOT NULL);
-      CREATE UNIQUE INDEX owners_name ON owners(lower(name));
-      CREATE TABLE users (
-        id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
-        password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','viewer')),
-        active INTEGER NOT NULL DEFAULT 1, must_change_password INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-      );
-      CREATE UNIQUE INDEX users_email ON users(lower(email));
-      CREATE TABLE sessions (
-        token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        csrf_token TEXT NOT NULL, expires_at TEXT NOT NULL
-      );
-      CREATE INDEX sessions_user ON sessions(user_id);
-      CREATE TABLE tasks (
-        id TEXT PRIMARY KEY, title TEXT NOT NULL, department_id TEXT NOT NULL REFERENCES departments(id),
-        workstream TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('Not started','In progress','Blocked','Done')),
-        priority TEXT NOT NULL CHECK(priority IN ('High','Medium','Low')),
-        owner_id TEXT REFERENCES owners(id), assigned TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '',
-        notes TEXT NOT NULL DEFAULT '', sort_order REAL NOT NULL, version INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT REFERENCES users(id)
-      );
-      CREATE INDEX tasks_department ON tasks(department_id);
-      CREATE INDEX tasks_owner ON tasks(owner_id);
-      CREATE TABLE audit_log (
-        id SERIAL PRIMARY KEY, actor_id TEXT REFERENCES users(id), actor_name TEXT NOT NULL,
-        action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, entity_name TEXT NOT NULL,
-        before_json TEXT, after_json TEXT, created_at TEXT NOT NULL
-      );
-      CREATE INDEX audit_created ON audit_log(id DESC);
-      CREATE TABLE rate_limits (key TEXT PRIMARY KEY, total INTEGER NOT NULL, reset_at BIGINT NOT NULL);
-      INSERT INTO schema_migrations (version) VALUES (1);
-    `);
-    const depts = new Map(['HR', 'IT', 'Admin'].map((name) => [name, randomUUID()]));
-    for (const [name, id] of depts) await db.prepare('INSERT INTO departments (id,name) VALUES (?,?)').run(id, name);
-    const ownerId = randomUUID();
-    if (seedOwner) await db.prepare('INSERT INTO owners (id,name) VALUES (?,?)').run(ownerId, 'Shashi');
-    if (seedTasks) {
-      const { default: seed } = await import('./seed.json', { with: { type: 'json' } });
-      for (const [id, task] of Object.entries(seed)) {
-        await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned,due,notes,sort_order,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, depts.get(task.dept), task.group, task.status, task.priority, ownerId, task.assigned, task.due, task.notes, task.order, task.updatedAt, task.updatedAt);
-      }
+    if (version > 2) throw new Error('This database was created by a newer app version.');
+    if (version < 1) await createSchema(db, seedTasks, seedOwner);
+    if (version < 2) {
+      // Assignees sign in to update only the tasks of the owner their account is linked to.
+      await db.exec(`
+        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+        ALTER TABLE users ADD CONSTRAINT users_role_check CHECK(role IN ('admin','viewer','assignee'));
+        ALTER TABLE users ADD COLUMN owner_id TEXT REFERENCES owners(id);
+        ALTER TABLE users ADD CONSTRAINT users_assignee_owner CHECK(role <> 'assignee' OR owner_id IS NOT NULL);
+        CREATE INDEX users_owner ON users(owner_id);
+        INSERT INTO schema_migrations (version) VALUES (2);
+      `);
     }
   });
+}
+
+async function createSchema(db, seedTasks, seedOwner) {
+  await db.exec(`
+    CREATE TABLE departments (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order SERIAL);
+    CREATE UNIQUE INDEX departments_name ON departments(lower(name));
+    CREATE TABLE owners (id TEXT PRIMARY KEY, name TEXT NOT NULL);
+    CREATE UNIQUE INDEX owners_name ON owners(lower(name));
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
+      password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','viewer')),
+      active INTEGER NOT NULL DEFAULT 1, must_change_password INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX users_email ON users(lower(email));
+    CREATE TABLE sessions (
+      token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      csrf_token TEXT NOT NULL, expires_at TEXT NOT NULL
+    );
+    CREATE INDEX sessions_user ON sessions(user_id);
+    CREATE TABLE tasks (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, department_id TEXT NOT NULL REFERENCES departments(id),
+      workstream TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('Not started','In progress','Blocked','Done')),
+      priority TEXT NOT NULL CHECK(priority IN ('High','Medium','Low')),
+      owner_id TEXT REFERENCES owners(id), assigned TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '', sort_order REAL NOT NULL, version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT REFERENCES users(id)
+    );
+    CREATE INDEX tasks_department ON tasks(department_id);
+    CREATE INDEX tasks_owner ON tasks(owner_id);
+    CREATE TABLE audit_log (
+      id SERIAL PRIMARY KEY, actor_id TEXT REFERENCES users(id), actor_name TEXT NOT NULL,
+      action TEXT NOT NULL, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, entity_name TEXT NOT NULL,
+      before_json TEXT, after_json TEXT, created_at TEXT NOT NULL
+    );
+    CREATE INDEX audit_created ON audit_log(id DESC);
+    CREATE TABLE rate_limits (key TEXT PRIMARY KEY, total INTEGER NOT NULL, reset_at BIGINT NOT NULL);
+    INSERT INTO schema_migrations (version) VALUES (1);
+  `);
+  const depts = new Map(['HR', 'IT', 'Admin'].map((name) => [name, randomUUID()]));
+  for (const [name, id] of depts) await db.prepare('INSERT INTO departments (id,name) VALUES (?,?)').run(id, name);
+  const ownerId = randomUUID();
+  if (seedOwner) await db.prepare('INSERT INTO owners (id,name) VALUES (?,?)').run(ownerId, 'Shashi');
+  if (seedTasks) {
+    const { default: seed } = await import('./seed.json', { with: { type: 'json' } });
+    for (const [id, task] of Object.entries(seed)) {
+      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned,due,notes,sort_order,created_at,updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, depts.get(task.dept), task.group, task.status, task.priority, ownerId, task.assigned, task.due, task.notes, task.order, task.updatedAt, task.updatedAt);
+    }
+  }
 }
 
 export async function audit(db, user, action, type, id, name, before = null, after = null) {
@@ -125,7 +139,7 @@ export async function audit(db, user, action, type, id, name, before = null, aft
 }
 
 export function publicUser(user) {
-  return { id: user.id, name: user.name, email: user.email, role: user.role, active: Boolean(user.active), mustChangePassword: Boolean(user.must_change_password), createdAt: user.created_at };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, ownerId: user.owner_id || '', active: Boolean(user.active), mustChangePassword: Boolean(user.must_change_password), createdAt: user.created_at };
 }
 
 const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name

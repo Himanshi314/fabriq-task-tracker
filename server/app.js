@@ -7,8 +7,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { allTasks, getTask, publicUser, now, transaction, audit } from './database.js';
-import { authenticate, requireAdmin, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
-import { taskSchema, patchTaskSchema, versionSchema, loginSchema, changePasswordSchema, catalogSchema, createUserSchema, patchUserSchema, passwordSchema, validateDates, fail } from './validation.js';
+import { authenticate, requireAdmin, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
+import { taskSchema, patchTaskSchema, assigneePatchSchema, versionSchema, loginSchema, changePasswordSchema, catalogSchema, createUserSchema, patchUserSchema, passwordSchema, validateDates, fail } from './validation.js';
 import { todayIn } from './config.js';
 import { createCsv, createPdf } from './reports.js';
 import { RateLimitStore } from './rate-limit-store.js';
@@ -84,7 +84,16 @@ export async function createApp(db, config) {
 
   app.use('/api', requirePasswordChanged);
   const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), owners: await db.prepare('SELECT * FROM owners ORDER BY lower(name)').all() });
-  app.get('/api/tracker', async (req, res) => res.json({ tasks: (await allTasks(db)), ...await catalog(), today: todayIn(config.timezone), timezone: config.timezone, serverTime: now() }));
+  app.get('/api/tracker', async (req, res) => {
+    let tasks = await allTasks(db);
+    let { departments, owners } = await catalog();
+    // Assignees only see the tasks assigned to their linked owner.
+    if (req.user.role === 'assignee') {
+      tasks = tasks.filter((task) => task.ownerId === req.user.owner_id);
+      owners = owners.filter((item) => item.id === req.user.owner_id);
+    }
+    res.json({ tasks, departments, owners, today: todayIn(config.timezone), timezone: config.timezone, serverTime: now() });
+  });
 
   async function verifyCatalog(task) {
     if (!await db.prepare('SELECT id FROM departments WHERE id=?').get(task.departmentId)) fail(400, 'Choose an existing department.');
@@ -104,12 +113,16 @@ export async function createApp(db, config) {
     });
     res.status(201).json({ task: await getTask(db, id) });
   });
-  app.patch('/api/tasks/:id', requireAdmin, async (req, res) => {
-    const { version, ...patch } = patchTaskSchema.parse(req.body);
+  app.patch('/api/tasks/:id', requireTaskUpdater, async (req, res) => {
+    const assignee = req.user.role === 'assignee';
+    const { version, ...patch } = (assignee ? assigneePatchSchema : patchTaskSchema).parse(req.body);
     await transaction(db, async () => {
       await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
+      // Recheck the assignee's link in case HR changed their account during this request.
+      const actor = assignee ? await db.prepare('SELECT role,owner_id,active FROM users WHERE id=?').get(req.user.id) : null;
+      if (assignee && (!actor?.active || actor.role !== 'assignee')) fail(403, 'You do not have access to update tasks.');
       const before = await getTask(db, req.params.id);
-      if (!before) fail(404, 'Task not found.');
+      if (!before || (assignee && before.ownerId !== actor.owner_id)) fail(404, 'Task not found.');
       if (version !== before.version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
       const next = taskSchema.parse(Object.fromEntries(Object.keys(taskSchema.shape).map((key) => [key, patch[key] ?? before[key]])));
       await verifyCatalog(next);
@@ -150,12 +163,27 @@ export async function createApp(db, config) {
         const item = await db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(req.params.id);
         if (!item) fail(404, 'Item not found.');
         if (await db.prepare(`SELECT id FROM tasks WHERE ${field}=?`).get(item.id)) fail(409, 'This item is used by tasks. Reassign those tasks first.');
+        if (kind === 'owners' && await db.prepare('SELECT id FROM users WHERE owner_id=?').get(item.id)) fail(409, 'This owner is linked to an assignee login. Change that account under Access first.');
         if (kind === 'departments' && (await db.prepare('SELECT count(*) AS count FROM departments').get()).count <= 1) fail(409, 'Keep at least one department.');
         await db.prepare(`DELETE FROM ${table} WHERE id=?`).run(item.id);
         await audit(db, req.user, 'deleted', kind, item.id, item.name, item);
       });
       res.status(204).end();
     });
+  }
+
+  // Links an assignee account to an owner, reusing or creating the owner with the person's name when none is chosen.
+  async function assigneeOwner(actor, ownerId, name) {
+    if (ownerId) {
+      if (!await db.prepare('SELECT id FROM owners WHERE id=?').get(ownerId)) fail(400, 'Choose an existing owner.');
+      return ownerId;
+    }
+    const existing = await db.prepare('SELECT id FROM owners WHERE lower(name)=lower(?)').get(name);
+    if (existing) return existing.id;
+    const item = { id: randomUUID(), name };
+    await db.prepare('INSERT INTO owners (id,name) VALUES (?,?)').run(item.id, name);
+    await audit(db, actor, 'created', 'owners', item.id, name, null, item);
+    return item.id;
   }
 
   app.get('/api/users', requireAdmin, async (req, res) => res.json({ users: (await db.prepare('SELECT * FROM users ORDER BY created_at,id').all()).map(publicUser) }));
@@ -169,8 +197,9 @@ export async function createApp(db, config) {
       const actor = await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
       if (!actor?.active || actor.role !== 'admin') fail(403, 'HR admin access is required.');
       const at = now();
-      await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,created_at,updated_at) VALUES (?,?,?,?,?,?,?)`).run(id, fields.name, fields.email, hash, fields.role, at, at);
-      await audit(db, actor, 'created', 'user', id, fields.name, null, fields);
+      const ownerId = fields.role === 'assignee' ? await assigneeOwner(actor, fields.ownerId, fields.name) : null;
+      await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,owner_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)`).run(id, fields.name, fields.email, hash, fields.role, ownerId, at, at);
+      await audit(db, actor, 'created', 'user', id, fields.name, null, publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(id)));
     });
     res.status(201).json({ user: publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(id)) });
   });
@@ -184,8 +213,9 @@ export async function createApp(db, config) {
       const active = patch.active === undefined ? user.active : Number(patch.active);
       if (user.id === req.user.id && (!active || role !== 'admin')) fail(400, 'You cannot remove your own admin access.');
       if (user.role === 'admin' && user.active && (!active || role !== 'admin') && (await db.prepare("SELECT count(*) AS count FROM users WHERE role='admin' AND active=1").get()).count <= 1) fail(409, 'Keep at least one active HR admin.');
-      await db.prepare('UPDATE users SET name=?,role=?,active=?,updated_at=? WHERE id=?').run(patch.name ?? user.name, role, active, now(), user.id);
-      if (role !== user.role || active !== user.active) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+      const ownerId = role === 'assignee' ? await assigneeOwner(req.user, patch.ownerId ?? user.owner_id, patch.name ?? user.name) : null;
+      await db.prepare('UPDATE users SET name=?,role=?,owner_id=?,active=?,updated_at=? WHERE id=?').run(patch.name ?? user.name, role, ownerId, active, now(), user.id);
+      if (role !== user.role || active !== user.active || ownerId !== user.owner_id) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
       await audit(db, req.user, 'updated', 'user', user.id, patch.name ?? user.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
     });
     res.json({ user: publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id)) });
@@ -211,7 +241,7 @@ export async function createApp(db, config) {
     res.json({ entries: rows.slice(0, 50).map((row) => ({ id: row.id, actor: row.actor_name, action: row.action, entityType: row.entity_type, entityName: row.entity_name, before: row.before_json ? JSON.parse(row.before_json) : null, after: row.after_json ? JSON.parse(row.after_json) : null, createdAt: row.created_at })), hasMore: rows.length > 50 });
   });
 
-  for (const format of ['csv', 'pdf']) app.get(`/api/reports/${format}`, async (req, res) => {
+  for (const format of ['csv', 'pdf']) app.get(`/api/reports/${format}`, requireReader, async (req, res) => {
     const departmentId = req.query.departmentId;
     if (departmentId && (typeof departmentId !== 'string' || !await db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))) fail(400, 'Unknown department.');
     const departments = (await catalog()).departments.filter((item) => !departmentId || item.id === departmentId);

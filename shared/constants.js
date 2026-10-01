@@ -1,5 +1,6 @@
 export const STATUSES = ['Not started', 'In progress', 'Blocked', 'Done'];
 export const PRIORITIES = ['High', 'Medium', 'Low'];
+export const ROLES = ['admin', 'viewer', 'assignee'];
 export const statusClass = (status) => ({ 'Not started': 'todo', 'In progress': 'progress', Blocked: 'blocked', Done: 'done' })[status];
 
 export function summarize(tasks, today) {

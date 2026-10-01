@@ -98,3 +98,8 @@
 @media (max-width: 360px) and (pointer: coarse) {
   .task-row { grid-template-columns: minmax(0, 1fr) 128px 44px; }
 }
+
+/* Assignee progress updates and account links. */
+.update-task-form { margin-top: 25px; }
+.user-row .owner-link { max-width: 120px; }
+.create-user-form .assignee-hint { grid-column: 1 / -1; font-size: 11px; color: var(--muted); line-height: 1.6; }
