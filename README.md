@@ -93,6 +93,8 @@ To let someone mark their own work as done, create an account with **Assignee** 
 
 Click a title or pencil to edit details, or change status directly in the list. Reports include every active task in the selected department (or all departments); search/status/assignee filters do not limit exports.
 
+Finished tasks move out of the way on their own. When a task's status is set to **Done**, it leaves the active list for the **Done** folder above the task list, and still count towards progress and appear in reports. To reopen a task, change its status from the Done folder; it returns to the active list. Assignees see their own Done folder too. The Done folder is a view of each task's status, so it needs no database changes.
+
 To clear out tasks that are no longer relevant, click the archive icon on a task. It moves to the **Archived** folder above the task list and leaves the active list, progress numbers, alerts and reports, but stays in the database. Archived tasks are read-only; open the folder to view one, restore it to the active list, or delete it permanently. Assignees do not see archived tasks. Archiving and restoring are recorded in the activity log.
 
 New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user, changing roles or changing an assignee's linked name revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
@@ -166,7 +168,7 @@ The app runs at **http://localhost:5173** with data saved in `data/postgres`. No
 1. Sign in using your local admin account. Initial details are in `.local-credentials.txt`; after changing the temporary password, use the new password you chose.
 2. Add a test task with a department, workstream, assignee, dates and notes. Edit it, change its status in the list, and check that progress and counts update.
 3. Try department tabs, search, assignee/status filters, overdue tasks and missing due dates. Download both Excel CSV and PDF reports and open the files.
-4. In **Departments & people**, add a trial department and person, then assign them to a task. Archive the task, find it under **Archived**, and restore it. In **Activity log**, check that your changes appear.
+4. In **Departments & people**, add a trial department and person, then assign them to a task. Mark a task **Done** and find it under **Done**. Archive a task, find it under **Archived**, and restore it. In **Activity log**, check that your changes appear.
 5. In **Manage access**, create a viewer account with a unique test email. Open a private/incognito browser window at the same localhost URL, sign in as that viewer and change its temporary password. Confirm it can see details and download reports, and has no task-editing or account-management controls.
 6. Update a task as admin, then refresh the viewer's task list to see the shared change. Close/reopen the browser, or stop and restart the dev server, and verify your data remains.
 7. Delete your trial tasks, remove unused trial departments/people, and disable the viewer account when finished.

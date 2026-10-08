@@ -97,7 +97,11 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await dialog.getByLabel('Status', { exact: true }).selectOption('Done');
   await dialog.getByRole('button', { name: 'Save task', exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel(`Status for ${title}`)).toHaveCount(0);
+  await fits(page, '.folder-tabs');
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel(`Status for ${title}`)).toHaveValue('Done');
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Active/ }).click();
   await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await expect(dialog.getByLabel('New department')).toBeVisible();
   await fits(page, '.modal, .catalog-pill'); await mobileInputs(page);
@@ -128,6 +132,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
   await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await page.getByRole('button', { name: `View ${title}`, exact: true }).click();
   await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await fits(page, '.modal');

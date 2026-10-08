@@ -29,7 +29,8 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('Status for HTTPS production browser task').selectOption('Done');
-  await expect(page.getByLabel('Status for HTTPS production browser task')).toBeEnabled();
+  await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveCount(0);
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveValue('Done');
   for (const name of ['Excel CSV', 'Download report']) {
     const pending = page.waitForEvent('download');
@@ -37,6 +38,7 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
     expect(await (await pending).failure()).toBeNull();
   }
   await page.reload();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveValue('Done');
   expect(errors).toEqual([]);
 });

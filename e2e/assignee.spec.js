@@ -70,9 +70,16 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.screenshot({ path: 'test-results/assignee-update.png' });
   await update.getByRole('button', { name: 'Save update' }).click();
   await expect(update).toHaveCount(0);
+  await expect(assignee.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(assignee.getByLabel('Status for Collect Meera ID card')).toHaveCount(0);
+  const assigneeFolders = assignee.getByRole('group', { name: 'Task folders' });
+  await expect(assigneeFolders.getByRole('button', { name: /^Archived/ })).toHaveCount(0);
+  await assigneeFolders.getByRole('button', { name: /^Done/ }).click();
   await expect(assignee.getByLabel('Status for Collect Meera ID card')).toHaveValue('Done');
+  expect(await assignee.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel('Status for Collect Meera ID card')).toHaveValue('Done');
   await page.getByRole('button', { name: 'Edit Collect Meera ID card', exact: true }).click();
   await expect(page.getByRole('dialog').getByLabel('Notes / next step')).toHaveValue('Collected and handed over.');

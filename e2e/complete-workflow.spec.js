@@ -44,11 +44,19 @@ test('every task field, status and priority saves and reloads through the UI', a
   await editor.getByLabel('Notes / next step').fill(notes);
   await editor.getByRole('button', { name: 'Save task', exact: true }).click();
   await expect(editor).toHaveCount(0);
-  for (const status of ['Not started', 'In progress', 'Blocked', 'Done']) {
+  for (const status of ['Not started', 'In progress', 'Blocked']) {
     await page.getByLabel(`Status for ${title}`).selectOption(status);
     await expect(page.getByLabel(`Status for ${title}`)).toBeEnabled();
     await expect(page.getByLabel(`Status for ${title}`)).toHaveValue(status);
   }
+  // Marking it done moves it out of the active list and into the Done folder.
+  const folders = page.getByRole('group', { name: 'Task folders' });
+  await page.getByLabel(`Status for ${title}`).selectOption('Done');
+  await expect(page.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(page.getByLabel(`Status for ${title}`)).toHaveCount(0);
+  await folders.getByRole('button', { name: /^Done/ }).click();
+  await expect(page.getByRole('heading', { name: /^Completed tasks/ })).toBeVisible();
+  await expect(page.getByLabel(`Status for ${title}`)).toHaveValue('Done');
   for (const priority of ['High', 'Medium', 'Low']) {
     await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
     await editor.getByLabel('Priority', { exact: true }).selectOption(priority);
@@ -56,6 +64,7 @@ test('every task field, status and priority saves and reloads through the UI', a
     await expect(editor).toHaveCount(0);
   }
   await page.reload();
+  await folders.getByRole('button', { name: /^Done/ }).click();
   await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
   for (const [label, value] of [['Task', title], ['Workstream', 'All UI fields'], ['Status', 'Done'], ['Priority', 'Low'], ['Assigned date', '2026-09-30'], ['Due date', '2026-10-15'], ['Notes / next step', notes]]) {
     await expect(editor.getByLabel(label, { exact: true })).toHaveValue(value);
@@ -312,6 +321,9 @@ test('stale status changes and deletion conflicts preserve the latest task', asy
   expect(changed.status()).toBe(200);
   await page.getByLabel(`Status for ${task.title}`).selectOption('Blocked');
   await expect(page.getByRole('status')).toContainText('Someone updated this task');
+  // The other change finished the task, so the refreshed list files it under Done.
+  await expect(page.getByLabel(`Status for ${task.title}`)).toHaveCount(0);
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel(`Status for ${task.title}`)).toHaveValue('Done');
   await page.getByRole('button', { name: `Delete ${task.title}`, exact: true }).click();
   await write(page, 'PATCH', `/tasks/${task.id}`, { version: 2, notes: 'Newer than the delete dialog' });

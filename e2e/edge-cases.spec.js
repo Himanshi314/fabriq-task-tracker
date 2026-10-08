@@ -277,3 +277,71 @@ test('archiving moves a task to the Archived folder, keeps who assigned it, and 
   expect(current.archivedAt).toBe('');
   expect((await write(page, 'DELETE', `/tasks/${task.id}`, { version: current.version })).status()).toBe(204);
 });
+
+test('done tasks move to the Done folder, still count towards progress, and return when reopened', async ({ page }) => {
+  await signIn(page);
+  const department = (await (await write(page, 'POST', '/departments', { name: 'QA Done folder' })).json()).item;
+  const first = await addTask(page, { title: 'QA pack the welcome kit', departmentId: department.id, workstream: 'Welcome' });
+  const second = await addTask(page, { title: 'QA book the welcome lunch', departmentId: department.id, workstream: 'Welcome' });
+  await page.getByRole('button', { name: 'Refresh tasks' }).click();
+  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^QA Done folder/ }).click();
+  const folders = page.getByRole('group', { name: 'Task folders' });
+  const folder = (name, count) => folders.getByRole('button', { name: new RegExp(`^${name}\\s*${count}$`) });
+  const summary = page.getByRole('region', { name: 'Progress summary' });
+  const title = (task) => page.getByRole('button', { name: task.title, exact: true });
+  await expect(folder('Active', 2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(folder('Done', 0)).toBeVisible();
+
+  await page.getByLabel(`Status for ${first.title}`).selectOption('Done');
+  await expect(page.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(page.locator('.confetti span')).toHaveCount(26);
+  await expect(page.locator('.confetti')).toHaveCount(0, { timeout: 3000 });
+  await expect(title(first)).toHaveCount(0);
+  await expect(title(second)).toBeVisible();
+  await expect(folder('Active', 1)).toBeVisible();
+  await expect(page.locator('.workstream-heading', { hasText: 'Welcome' })).toContainText('1 of 2 done');
+  await expect(summary).toContainText('1 of 2 tasks completed');
+
+  // The Done status card opens the folder, and pressing it again goes back.
+  await summary.getByRole('button', { name: /^Done/ }).click();
+  await expect(folder('Done', 1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: /^Completed tasks/ })).toBeVisible();
+  await expect(title(first)).toBeVisible();
+  await expect(title(second)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await title(first).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
+  await expect(editor.getByText('Saving reopens it and moves it back to Active.')).toBeVisible();
+  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await summary.getByRole('button', { name: /^Done/ }).click();
+  await expect(folder('Active', 1)).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByLabel(`Status for ${second.title}`).selectOption('Done');
+  await expect(page.getByRole('heading', { name: 'All done here.' })).toBeVisible();
+  await expect(summary).toContainText('All 2 tasks completed. Brilliant work!');
+  await page.getByRole('button', { name: 'View done tasks', exact: true }).click();
+  await expect(title(first)).toBeVisible();
+  await expect(title(second)).toBeVisible();
+
+  await page.getByLabel(`Status for ${first.title}`).selectOption('In progress');
+  await expect(page.getByRole('status')).toContainText('Task reopened and moved back to Active.');
+  await expect(title(first)).toHaveCount(0);
+
+  // Archiving and restoring a finished task keeps it in Done.
+  await page.getByRole('button', { name: `Archive ${second.title}`, exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Nothing done yet.' })).toBeVisible();
+  await folder('Archived', 1).click();
+  await page.getByRole('button', { name: `Restore ${second.title}`, exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Task restored to Done.');
+  await folder('Done', 1).click();
+  await expect(title(second)).toBeVisible();
+  await folder('Active', 1).click();
+  await expect(title(first)).toBeVisible();
+  await expect(page.getByLabel(`Status for ${first.title}`)).toHaveValue('In progress');
+
+  for (const task of (await (await page.request.get('/api/tracker')).json()).tasks.filter((item) => item.departmentId === department.id)) {
+    expect((await write(page, 'DELETE', `/tasks/${task.id}`, { version: task.version })).status()).toBe(204);
+  }
+  expect((await write(page, 'DELETE', `/departments/${department.id}`)).status()).toBe(204);
+});
