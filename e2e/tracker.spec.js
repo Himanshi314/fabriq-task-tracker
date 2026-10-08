@@ -25,7 +25,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await editor.getByLabel('Task', { exact: true }).fill('Onboard the new office vendor');
   await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'HR' });
   await editor.getByLabel('Workstream', { exact: true }).fill('Vendor onboarding');
-  await editor.getByLabel('Owner', { exact: true }).selectOption({ label: 'Shashi' });
+  await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Shashi' });
   await editor.getByLabel('Assigned date').fill('2026-09-30');
   await editor.getByLabel('Due date').fill('2026-10-05');
   await editor.getByLabel('Notes / next step').fill('Waiting for vendor proposal');
@@ -82,11 +82,11 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await expect(viewer.getByRole('dialog').getByText('Vendor proposal approved', { exact: true })).toBeVisible();
   await viewer.getByRole('button', { name: 'Close dialog' }).click();
 
-  await page.getByRole('button', { name: 'Departments & owners', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await page.getByLabel('New department').fill('Finance');
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).first().click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Remove Finance', exact: true })).toBeVisible();
-  await page.getByLabel('New owner').fill('Ravi');
+  await page.getByLabel('New person').fill('Ravi');
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).last().click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Remove Ravi', exact: true })).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Activity log', exact: true }).click();

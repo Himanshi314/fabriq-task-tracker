@@ -87,9 +87,9 @@ export async function createApp(db, config) {
   app.get('/api/tracker', async (req, res) => {
     let tasks = await allTasks(db);
     let { departments, owners } = await catalog();
-    // Assignees only see the tasks assigned to their linked owner.
+    // Assignees only see the active tasks assigned to their linked owner.
     if (req.user.role === 'assignee') {
-      tasks = tasks.filter((task) => task.ownerId === req.user.owner_id);
+      tasks = tasks.filter((task) => task.ownerId === req.user.owner_id && !task.archivedAt);
       owners = owners.filter((item) => item.id === req.user.owner_id);
     }
     res.json({ tasks, departments, owners, today: todayIn(config.timezone), timezone: config.timezone, serverTime: now() });
@@ -97,7 +97,7 @@ export async function createApp(db, config) {
 
   async function verifyCatalog(task) {
     if (!await db.prepare('SELECT id FROM departments WHERE id=?').get(task.departmentId)) fail(400, 'Choose an existing department.');
-    if (task.ownerId && !await db.prepare('SELECT id FROM owners WHERE id=?').get(task.ownerId)) fail(400, 'Choose an existing owner.');
+    if (task.ownerId && !await db.prepare('SELECT id FROM owners WHERE id=?').get(task.ownerId)) fail(400, 'Choose an existing person to assign.');
     validateDates(task);
   }
   app.post('/api/tasks', requireAdmin, async (req, res) => {
@@ -107,8 +107,8 @@ export async function createApp(db, config) {
     await transaction(db, async () => {
       const at = now();
       const order = (await db.prepare('SELECT coalesce(max(sort_order),0)+1 AS next FROM tasks').get()).next;
-      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned,due,notes,sort_order,created_at,updated_at,updated_by)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.assigned, task.due, task.notes, order, at, at, req.user.id);
+      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id);
       await audit(db, req.user, 'created', 'task', id, task.title, null, await getTask(db, id));
     });
     res.status(201).json({ task: await getTask(db, id) });
@@ -117,17 +117,20 @@ export async function createApp(db, config) {
     const assignee = req.user.role === 'assignee';
     const { version, ...patch } = (assignee ? assigneePatchSchema : patchTaskSchema).parse(req.body);
     await transaction(db, async () => {
-      await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
+      const locked = await db.prepare('SELECT assigned_by FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
       // Recheck the assignee's link in case HR changed their account during this request.
       const actor = assignee ? await db.prepare('SELECT role,owner_id,active FROM users WHERE id=?').get(req.user.id) : null;
       if (assignee && (!actor?.active || actor.role !== 'assignee')) fail(403, 'You do not have access to update tasks.');
       const before = await getTask(db, req.params.id);
-      if (!before || (assignee && before.ownerId !== actor.owner_id)) fail(404, 'Task not found.');
+      if (!before || (assignee && (before.ownerId !== actor.owner_id || before.archivedAt))) fail(404, 'Task not found.');
       if (version !== before.version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
+      if (before.archivedAt) fail(409, 'This task is archived. Restore it before making changes.');
       const next = taskSchema.parse(Object.fromEntries(Object.keys(taskSchema.shape).map((key) => [key, patch[key] ?? before[key]])));
       await verifyCatalog(next);
-      await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned=?,due=?,notes=?,
-        updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, next.assigned, next.due, next.notes, now(), req.user.id, req.params.id);
+      // Whoever picks a new assignee becomes the person who assigned the task.
+      const assignedBy = next.ownerId === before.ownerId ? locked.assigned_by : next.ownerId ? req.user.id : null;
+      await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned_by=?,assigned=?,due=?,notes=?,
+        updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, req.params.id);
       await audit(db, req.user, 'updated', 'task', before.id, next.title, before, await getTask(db, before.id));
     });
     res.json({ task: await getTask(db, req.params.id) });
@@ -143,6 +146,21 @@ export async function createApp(db, config) {
       await db.prepare('DELETE FROM tasks WHERE id=?').run(task.id);
     });
     res.status(204).end();
+  });
+  // Archiving hides a task from the active list, progress and reports without deleting it.
+  for (const [action, archive] of [['archive', true], ['restore', false]]) app.post(`/api/tasks/:id/${action}`, requireAdmin, async (req, res) => {
+    const { version } = z.object({ version: versionSchema }).strict().parse(req.body);
+    await transaction(db, async () => {
+      await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
+      const before = await getTask(db, req.params.id);
+      if (!before) fail(404, 'Task not found.');
+      if (before.version !== version) fail(409, 'Someone updated this task. Review the latest version and try again.');
+      if (Boolean(before.archivedAt) === archive) fail(409, archive ? 'This task is already archived.' : 'This task is not archived.');
+      const at = now();
+      await db.prepare('UPDATE tasks SET archived_at=?,archived_by=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(archive ? at : null, archive ? req.user.id : null, at, req.user.id, before.id);
+      await audit(db, req.user, archive ? 'archived' : 'restored', 'task', before.id, before.title, before, await getTask(db, before.id));
+    });
+    res.json({ task: await getTask(db, req.params.id) });
   });
 
   for (const [kind, table, field] of [['departments', 'departments', 'department_id'], ['owners', 'owners', 'owner_id']]) {
@@ -162,8 +180,8 @@ export async function createApp(db, config) {
         if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734803)').get();
         const item = await db.prepare(`SELECT * FROM ${table} WHERE id=?`).get(req.params.id);
         if (!item) fail(404, 'Item not found.');
-        if (await db.prepare(`SELECT id FROM tasks WHERE ${field}=?`).get(item.id)) fail(409, 'This item is used by tasks. Reassign those tasks first.');
-        if (kind === 'owners' && await db.prepare('SELECT id FROM users WHERE owner_id=?').get(item.id)) fail(409, 'This owner is linked to an assignee login. Change that account under Access first.');
+        if (await db.prepare(`SELECT id FROM tasks WHERE ${field}=?`).get(item.id)) fail(409, 'This item is used by tasks, including any archived ones. Reassign those tasks first.');
+        if (kind === 'owners' && await db.prepare('SELECT id FROM users WHERE owner_id=?').get(item.id)) fail(409, 'This person is linked to an assignee login. Change that account under Access first.');
         if (kind === 'departments' && (await db.prepare('SELECT count(*) AS count FROM departments').get()).count <= 1) fail(409, 'Keep at least one department.');
         await db.prepare(`DELETE FROM ${table} WHERE id=?`).run(item.id);
         await audit(db, req.user, 'deleted', kind, item.id, item.name, item);
@@ -175,7 +193,7 @@ export async function createApp(db, config) {
   // Links an assignee account to an owner, reusing or creating the owner with the person's name when none is chosen.
   async function assigneeOwner(actor, ownerId, name) {
     if (ownerId) {
-      if (!await db.prepare('SELECT id FROM owners WHERE id=?').get(ownerId)) fail(400, 'Choose an existing owner.');
+      if (!await db.prepare('SELECT id FROM owners WHERE id=?').get(ownerId)) fail(400, 'Choose an existing person to link.');
       return ownerId;
     }
     const existing = await db.prepare('SELECT id FROM owners WHERE lower(name)=lower(?)').get(name);
@@ -245,7 +263,7 @@ export async function createApp(db, config) {
     const departmentId = req.query.departmentId;
     if (departmentId && (typeof departmentId !== 'string' || !await db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))) fail(400, 'Unknown department.');
     const departments = (await catalog()).departments.filter((item) => !departmentId || item.id === departmentId);
-    const tasks = (await allTasks(db)).filter((task) => !departmentId || task.departmentId === departmentId);
+    const tasks = (await allTasks(db)).filter((task) => !task.archivedAt && (!departmentId || task.departmentId === departmentId));
     const today = todayIn(config.timezone);
     res.attachment(`fabriq-setup-${today}.${format}`);
     res.type(format === 'csv' ? 'text/csv; charset=utf-8' : 'application/pdf');

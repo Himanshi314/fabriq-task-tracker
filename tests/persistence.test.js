@@ -91,14 +91,14 @@ test('an unsupported newer database schema fails safely and can be reopened afte
   let db;
   try {
     db = await openDatabase(config);
-    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(3);
+    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(4);
     await db.close(); db = undefined;
     await assert.rejects(() => openDatabase(config), /newer app version/);
     // An operator can repair the isolated fixture after a failed initialization.
     const { PGlite } = await import('@electric-sql/pglite');
     const repair = new PGlite(config.localDbPath);
     await repair.waitReady;
-    try { await repair.query('DELETE FROM schema_migrations WHERE version=3'); }
+    try { await repair.query('DELETE FROM schema_migrations WHERE version=4'); }
     finally { await repair.close(); }
     db = await openDatabase(config);
     assert.equal((await allTasks(db)).length, 0);

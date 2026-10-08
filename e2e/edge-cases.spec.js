@@ -39,7 +39,7 @@ test('search, owner/status filters, due-date alerts and empty results work toget
   await expect(title(blocked.title)).toBeVisible();
   await expect(title(missing.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByLabel('Filter by owner').selectOption('unassigned');
+  await page.getByLabel('Filter by assignee').selectOption('unassigned');
   await expect(title(missing.title)).toBeVisible();
   await expect(title(blocked.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
@@ -239,4 +239,41 @@ test('account promotion, disabling, password reset and logout work in the browse
   expect((await viewer.request.get('/api/tracker')).status()).toBe(401);
   expect(id).toBeTruthy();
   await viewerContext.close();
+});
+
+test('archiving moves a task to the Archived folder, keeps who assigned it, and restoring brings it back', async ({ page }) => {
+  await signIn(page);
+  const task = await addTask(page, { title: 'QA retired workstream task', notes: 'No longer needed' });
+  await page.getByRole('button', { name: 'Refresh tasks' }).click();
+  const folders = page.getByRole('group', { name: 'Task folders' });
+  const title = page.getByRole('button', { name: task.title, exact: true });
+  await expect(title).toBeVisible();
+  await page.getByRole('button', { name: `Archive ${task.title}`, exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Task archived');
+  await expect(title).toHaveCount(0);
+
+  await folders.getByRole('button', { name: /^Archived/ }).click();
+  await expect(page.getByRole('heading', { name: /^Archived tasks/ })).toBeVisible();
+  await expect(title).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(`Status for ${task.title}`)).toHaveCount(0);
+  await title.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Assigned by: QA Admin')).toBeVisible();
+  await expect(dialog.getByText(/^Archived .+ by QA Admin\./)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Restore task', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(title).toHaveCount(0);
+  await folders.getByRole('button', { name: /^Active/ }).click();
+  await expect(title).toBeVisible();
+  await expect(page.getByLabel(`Status for ${task.title}`)).toBeVisible();
+
+  await page.getByRole('button', { name: `Archive ${task.title}`, exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await folders.getByRole('button', { name: /^Archived/ }).click();
+  await page.getByRole('button', { name: `Restore ${task.title}`, exact: true }).click();
+  await expect(title).toHaveCount(0);
+  const current = (await (await page.request.get('/api/tracker')).json()).tasks.find((item) => item.id === task.id);
+  expect(current.archivedAt).toBe('');
+  expect((await write(page, 'DELETE', `/tasks/${task.id}`, { version: current.version })).status()).toBe(204);
 });

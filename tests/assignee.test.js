@@ -103,6 +103,19 @@ describe('Assignee access', { concurrency: false }, () => {
     for (const path of ['/api/users', '/api/audit', '/api/reports/csv', '/api/reports/pdf']) assert.equal((await assignee.agent.get(path)).status, 403, path);
   });
 
+  test('archived tasks disappear for their assignee and cannot be updated until restored', async () => {
+    const ravi = (await admin.get('/api/tracker')).body.owners.find((item) => item.name === 'Ravi');
+    const task = await addTask(ravi.id, 'Old Ravi errand');
+    const assignee = await signIn('ravi@example.com', assigneePassword);
+    assert.ok((await assignee.agent.get('/api/tracker')).body.tasks.some((item) => item.id === task.id));
+    const archived = (await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: task.version })).body.task;
+    assert.ok(!(await assignee.agent.get('/api/tracker')).body.tasks.some((item) => item.id === task.id));
+    assert.equal((await write(assignee.agent, 'patch', `/api/tasks/${task.id}`, assignee.csrf, { status: 'Done', version: archived.version })).status, 404);
+    assert.equal((await write(assignee.agent, 'post', `/api/tasks/${task.id}/restore`, assignee.csrf, { version: archived.version })).status, 403);
+    const restored = (await write(admin, 'post', `/api/tasks/${task.id}/restore`, adminCsrf, { version: archived.version })).body.task;
+    assert.equal((await write(assignee.agent, 'patch', `/api/tasks/${task.id}`, assignee.csrf, { status: 'Done', version: restored.version })).status, 200);
+  });
+
   test('viewers still cannot update tasks', async () => {
     const id = randomUUID();
     await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,must_change_password,created_at,updated_at) VALUES (?,?,?,?,'viewer',0,?,?)`)
@@ -154,8 +167,12 @@ test('an existing version 1 database upgrades with its accounts intact', async (
   let local;
   try {
     local = await openDatabase(dbConfig);
-    // Rebuild the original version 1 users table shape.
+    // Rebuild the original version 1 users and tasks table shapes.
     await local.exec(`
+      ALTER TABLE tasks DROP COLUMN assigned_by;
+      ALTER TABLE tasks DROP COLUMN archived_at;
+      ALTER TABLE tasks DROP COLUMN archived_by;
+      DELETE FROM schema_migrations WHERE version=3;
       DROP INDEX users_owner;
       ALTER TABLE users DROP CONSTRAINT users_assignee_owner;
       ALTER TABLE users DROP COLUMN owner_id;
@@ -166,10 +183,12 @@ test('an existing version 1 database upgrades with its accounts intact', async (
     await bootstrapAdmin(local, { name: 'HR Admin', email: 'hr@example.com', password: adminPassword });
     await local.close();
     local = await openDatabase(dbConfig);
-    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }]);
+    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }]);
     const user = await local.prepare("SELECT * FROM users WHERE email='hr@example.com'").get();
     assert.equal(user.role, 'admin');
     assert.equal(user.owner_id, null);
+    const columns = (await local.prepare("SELECT column_name FROM information_schema.columns WHERE table_name='tasks' AND column_name IN ('assigned_by','archived_at','archived_by') ORDER BY column_name").all()).map((row) => row.column_name);
+    assert.deepEqual(columns, ['archived_at', 'archived_by', 'assigned_by']);
     await assert.rejects(() => local.prepare(`INSERT INTO users (id,name,email,password_hash,role,created_at,updated_at) VALUES (?,?,?,?,'assignee',?,?)`).run(randomUUID(), 'No owner', 'none@example.com', 'x', now(), now()));
   } finally { await local?.close(); await rm(folder, { recursive: true, force: true }); }
 });
