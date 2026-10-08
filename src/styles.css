@@ -121,3 +121,20 @@
   .task-row.with-archive { grid-template-columns: minmax(0, 1fr) 128px 87px; }
 }
 @media (pointer: coarse) { .folder-tabs button { min-height: 44px; } }
+
+/* Installed on a phone, the tracker runs edge to edge. Keep content clear of notches, the
+   Dynamic Island, rounded corners, the home indicator and Android's navigation bar.
+   Transparent borders add each inset without overriding the breakpoint paddings, and
+   backgrounds still paint beneath them. Every inset is 0 in an ordinary browser tab. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.topbar { border-style: solid; border-color: transparent; border-width: env(safe-area-inset-top) env(safe-area-inset-right) 1px env(safe-area-inset-left); border-bottom-color: var(--border); }
+.workspace { border-style: solid; border-color: transparent; border-width: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.login-story { border-style: solid; border-color: transparent; border-width: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.login-form-side { border-style: solid; border-color: transparent; border-width: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; }
+.password-page, .boot-screen { border-style: solid; border-color: transparent; border-width: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.toast { bottom: calc(25px + env(safe-area-inset-bottom)); }
+@media (max-width: 520px) {
+  /* Stacked sign-in: the story sits above the form, so only the form reaches the bottom edge. */
+  .login-story { border-width: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .login-form-side { border-width: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+}

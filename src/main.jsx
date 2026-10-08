@@ -12,3 +12,8 @@ class ErrorBoundary extends React.Component {
 }
 
 createRoot(document.getElementById('root')).render(<React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>);
+
+// The service worker lets Android install the tracker as an app. The Vite dev server skips it.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

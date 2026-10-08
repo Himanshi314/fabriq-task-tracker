@@ -18,6 +18,9 @@ export default function App() {
     window.addEventListener('session-expired', expired);
     return () => { alive = false; window.removeEventListener('session-expired', expired); };
   }, []);
+  // Phones scroll down to reach the sign-in form; open each new screen at its top instead of mid-page.
+  const screen = loading || bootError ? 'boot' : !user ? 'login' : user.mustChangePassword ? 'password' : 'tracker';
+  useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   async function logout() {
     try { await api('/auth/logout', { method: 'POST', body: {} }); }
     catch (error) { if (error.status !== 401) { window.alert(error.message); return; } }

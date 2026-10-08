@@ -54,6 +54,21 @@ test('the production frontend, supplied logo and SPA routes are served without s
     const icon = await request(app).get('/favicon.png');
     assert.equal(icon.status, 200); assert.match(icon.headers['content-type'], /image\/png/);
     assert.match(index.text, /href="\/favicon\.png\?v=white-512" type="image\/png"/);
+    // Android Chrome needs the manifest, square 192/512 icons and the service worker to install the app.
+    assert.match(index.text, /<link rel="manifest" href="\/manifest\.webmanifest" \/>/);
+    assert.match(index.text, /<link rel="apple-touch-icon" href="\/icons\/apple-touch-icon\.png" \/>/);
+    const manifest = await request(app).get('/manifest.webmanifest');
+    assert.equal(manifest.status, 200); assert.match(manifest.headers['content-type'], /application\/manifest\+json/);
+    const { start_url: startUrl, display, icons } = JSON.parse(manifest.text);
+    assert.equal(startUrl, '/'); assert.equal(display, 'standalone');
+    for (const size of ['192x192', '512x512']) for (const purpose of ['any', 'maskable']) assert.ok(icons.some((item) => item.sizes === size && item.purpose === purpose), `${purpose} ${size} icon`);
+    for (const src of [...icons.map((item) => item.src), '/icons/apple-touch-icon.png']) {
+      const image = await request(app).get(src);
+      assert.equal(image.status, 200, src); assert.match(image.headers['content-type'], /image\/png/);
+    }
+    const worker = await request(app).get('/sw.js');
+    assert.equal(worker.status, 200); assert.match(worker.headers['content-type'], /javascript/);
+    assert.match(worker.text, /addEventListener\('fetch'/);
     for (const route of ['/nested/client/route', '/.env', '/server/app.js', '/data/postgres', '/.local-credentials.txt']) {
       const response = await request(app).get(route);
       assert.equal(response.status, 200); assert.match(response.headers['content-type'], /text\/html/);

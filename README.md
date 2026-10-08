@@ -14,6 +14,7 @@ React + Node.js task tracker based on `fabriq-setup-tracker.html`, with shared P
 - Shared updates every minute while a tab is visible, and when focused. Hidden tabs pause automatic reads.
 - Version checks prevent conflicting edits from silently overwriting each other.
 - Database sessions, hashed passwords, CSRF protection, shared login throttling and audit history.
+- Installs as an app on Android and iPhone home screens, opening full screen without browser bars and keeping content clear of notches, the Dynamic Island, camera cutouts, the home indicator and Android's gesture bar.
 
 ## Run locally
 
@@ -96,6 +97,13 @@ To clear out tasks that are no longer relevant, click the archive icon on a task
 
 New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user, changing roles or changing an assignee's linked name revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
 
+### Install on a phone
+
+- **Android (Chrome):** open the tracker, tap the three-dot menu, then **Install app** (or accept the install prompt). It appears in the app drawer and opens full screen like any other app.
+- **iPhone/iPad (Safari):** tap **Share**, then **Add to Home Screen**.
+
+The app always loads the live tracker and does not keep tasks on the phone. Without a connection it shows an offline message with a **Try again** button. If Android previously offered only a shortcut, remove that shortcut and install again after this version is deployed.
+
 Used departments and people cannot be removed until their tasks, including archived ones, are reassigned. Deleting a task requires confirmation and records its previous details in the activity log.
 
 ## Verification
@@ -107,7 +115,7 @@ npm run test:local
 
 On this Mac, Brave is already available, so run `sh scripts/local.sh run test:local` without installing another browser. The command runs API/report tests, builds the production frontend and runs the browser tests. Results are saved in `playwright-report/index.html`; failed browser checks include screenshots and traces.
 
-API tests exercise PostgreSQL SQL through PGlite. Persistence tests create a temporary database and reopen it to check tasks, accounts, sessions, audit history, transaction rollback, bootstrap behavior and incompatible schema recovery. Browser tests use an isolated in-memory database and cover first sign-in, every task field/status/priority, viewer restrictions, cross-browser changes, department/owner management, activity pagination, clipboard credentials, exports, keyboard focus and dialog dismissal, filters, conflicting edits, failed connections, delayed refreshes, account recovery and layouts at 320, 390, 768 and 1440 pixels. Additional HTTPS scenarios check production CSP, Secure cookies, authenticated refreshes, downloads and cross-origin rejection using a temporary self-signed certificate. The browser test server requires `openssl` and uses local ports 3002 and 3003. These tests never touch your working local database or production database. On other machines, use Playwright Chromium or set `PLAYWRIGHT_EXECUTABLE_PATH` to a Chromium binary.
+API tests exercise PostgreSQL SQL through PGlite. Persistence tests create a temporary database and reopen it to check tasks, accounts, sessions, audit history, transaction rollback, bootstrap behavior and incompatible schema recovery. Browser tests use an isolated in-memory database and cover first sign-in, every task field/status/priority, viewer restrictions, cross-browser changes, department/owner management, activity pagination, clipboard credentials, exports, keyboard focus and dialog dismissal, filters, conflicting edits, failed connections, delayed refreshes, account recovery and layouts at 320, 390, 768 and 1440 pixels. Additional HTTPS scenarios check production CSP, Secure cookies, authenticated refreshes, downloads and cross-origin rejection using a temporary self-signed certificate. An install check asks Chromium, under the production CSP, whether the tracker is installable (the same manifest, icon and service worker checks Android Chrome runs) and confirms the offline page. Safe-area checks emulate iPhone and Android notches, cutouts, home indicators and gesture bars in portrait and landscape, and confirm no control or text sits beneath them while backgrounds still reach the screen edges. The browser test server requires `openssl` and uses local ports 3002 and 3003. These tests never touch your working local database or production database. On other machines, use Playwright Chromium or set `PLAYWRIGHT_EXECUTABLE_PATH` to a Chromium binary.
 
 For the expanded device simulation:
 
@@ -188,6 +196,7 @@ Backups in `backups/` contain departments, owners, accounts, tasks and activity.
 - `server/`: Express API, PostgreSQL adapter, authentication, validation and exports.
 - `api/index.js`: Vercel serverless entrypoint.
 - `scripts/`: setup, recovery, backups and the isolated browser-test server.
+- `public/`: logo, favicon, app icons, `manifest.webmanifest` and the `sw.js` service worker that make the tracker installable.
 - `server/seed.json`: reference tasks for local development; excluded from production.
 - `vercel.json`: frontend/API routing and response security headers.
 

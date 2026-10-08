@@ -21,8 +21,8 @@ for (const endpoint of ['/api/health', '/api/auth/login', '/api/tasks/example', 
   assert.equal(rewrites.find((rule) => new RegExp(rule.src).test(endpoint)).dest.split('?')[0], '/api');
 }
 assert.equal(rewrites.find((rule) => new RegExp(rule.src).test('/client/route')).dest, '/index.html');
-for (const asset of ['/assets/main.js', '/favicon.png', '/fabriq-logo.png']) assert.ok(!rewrites.some((rule) => new RegExp(rule.src).test(asset)));
-console.log('Vercel route validation passed for API endpoints, SPA routes and logo/assets.');
+for (const asset of ['/assets/main.js', '/favicon.png', '/fabriq-logo.png', '/manifest.webmanifest', '/sw.js', '/icons/icon-512.png']) assert.ok(!rewrites.some((rule) => new RegExp(rule.src).test(asset)));
+console.log('Vercel route validation passed for API endpoints, SPA routes, logo/assets and the installable app files.');
 
 const workspace = await mkdtemp(path.join(tmpdir(), 'fabriq-vercel-build-'));
 try {

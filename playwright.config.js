@@ -15,6 +15,8 @@ export default defineConfig({
     actionTimeout: 10000,
     viewport: { width: 1440, height: 1080 },
     launchOptions: { executablePath },
+    // Requests handled by a service worker bypass page.route; the install test turns it back on.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

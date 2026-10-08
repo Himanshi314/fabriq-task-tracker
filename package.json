@@ -40,5 +40,8 @@
     "concurrently": "^9.2.1",
     "supertest": "^7.2.2",
     "vite": "^7.3.1"
+  },
+  "overrides": {
+    "shell-quote": "^1.12.0"
   }
 }
