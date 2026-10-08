@@ -5,11 +5,11 @@ React + Node.js task tracker based on `fabriq-setup-tracker.html`, with shared P
 ## Features
 
 - Department tabs, completed/total counts, progress dashboard and status filters.
-- Workstream lists, search, owner filters, overdue alerts and missing due-date alerts.
-- HR admins create, edit, delete and change task statuses. Viewers read details and export reports.
+- Workstream lists, search, assignee filters, overdue alerts and missing due-date alerts.
+- HR admins create, edit, archive, restore, delete and change task statuses. Viewers read details and export reports.
 - Assignees see only the tasks assigned to them and can update just their status and notes.
-- Department, workstream, title, status, priority, owner, assigned date, due date and notes on every task.
-- Admins manage departments/owners, create accounts, change roles, disable accounts and reset passwords.
+- Department, workstream, title, status, priority, assigned to, assigned by, assigned date, due date and notes on every task.
+- Admins manage departments and the people tasks are assigned to, create accounts, change roles, disable accounts and reset passwords.
 - Excel CSV and PDF reports with completion, counts, overdue tasks, department summaries and detailed task tables.
 - Shared updates every minute while a tab is visible, and when focused. Hidden tabs pause automatic reads.
 - Version checks prevent conflicting edits from silently overwriting each other.
@@ -84,15 +84,19 @@ Application admin access is separate from hosting ownership. If the Vercel and N
 
 ## Using the tracker
 
-HR admins manage all departments. The task department **Admin** is a category; the login role **HR admin** determines permissions. Owner names are separate from login accounts, so someone can own work without an account.
+HR admins manage all departments. The task department **Admin** is a category; the login role **HR admin** determines permissions. The names under **Departments & people** are separate from login accounts, so work can be assigned to someone without an account.
 
-To let someone mark their own work as done, create an account with **Assignee** access in **Manage access**. The account is linked to a task owner: pick one, or leave the default to reuse or add an owner with the person's name. Assignees only see tasks whose owner is that name, and can change only the status and notes of those tasks. They cannot add, delete or reassign tasks, download reports, or open settings and the activity log. Every assignee update is recorded in the activity log under their name. Reassigning a task to another owner removes it from their list. An owner linked to an assignee account cannot be removed until the account is changed.
+**Assigned to** is the person responsible for doing a task. **Assigned by** is recorded automatically: it is the signed-in admin who chose that person, and it changes when an admin reassigns the task. Tasks assigned before this was tracked show "Not recorded".
 
-Click a title or pencil to edit details, or change status directly in the list. Reports include every task in the selected department (or all departments); search/status/owner filters do not limit exports.
+To let someone mark their own work as done, create an account with **Assignee** access in **Manage access**. The account is linked to a name under **People**: pick one, or leave the default to reuse or add a name matching the person. Assignees only see active tasks assigned to that name, and can change only the status and notes of those tasks. They cannot add, delete or reassign tasks, download reports, or open settings and the activity log. Every assignee update is recorded in the activity log under their name. Reassigning a task to someone else removes it from their list. A name linked to an assignee account cannot be removed until the account is changed.
 
-New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user, changing roles or changing an assignee's linked owner revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
+Click a title or pencil to edit details, or change status directly in the list. Reports include every active task in the selected department (or all departments); search/status/assignee filters do not limit exports.
 
-Used departments and owners cannot be removed until their tasks are reassigned. Deleting a task requires confirmation and records its previous details in the activity log.
+To clear out tasks that are no longer relevant, click the archive icon on a task. It moves to the **Archived** folder above the task list and leaves the active list, progress numbers, alerts and reports, but stays in the database. Archived tasks are read-only; open the folder to view one, restore it to the active list, or delete it permanently. Assignees do not see archived tasks. Archiving and restoring are recorded in the activity log.
+
+New accounts and reset accounts must change their temporary password before opening tasks. Disabling a user, changing roles or changing an assignee's linked name revokes existing sessions. Admins cannot remove their own admin access. Sessions expire after seven days.
+
+Used departments and people cannot be removed until their tasks, including archived ones, are reassigned. Deleting a task requires confirmation and records its previous details in the activity log.
 
 ## Verification
 
@@ -152,12 +156,12 @@ The simulations include 40 simultaneous task creations, 15 conflicting edits aga
 The app runs at **http://localhost:5173** with data saved in `data/postgres`. No Vercel or Neon account is needed for local testing. If the server is stopped, run `npm run dev` (or `sh scripts/local.sh run dev` on this Mac).
 
 1. Sign in using your local admin account. Initial details are in `.local-credentials.txt`; after changing the temporary password, use the new password you chose.
-2. Add a test task with a department, workstream, owner, dates and notes. Edit it, change its status in the list, and check that progress and counts update.
-3. Try department tabs, search, owner/status filters, overdue tasks and missing due dates. Download both Excel CSV and PDF reports and open the files.
-4. In **Departments & owners**, add a trial department and owner, then assign them to a task. In **Activity log**, check that your changes appear.
+2. Add a test task with a department, workstream, assignee, dates and notes. Edit it, change its status in the list, and check that progress and counts update.
+3. Try department tabs, search, assignee/status filters, overdue tasks and missing due dates. Download both Excel CSV and PDF reports and open the files.
+4. In **Departments & people**, add a trial department and person, then assign them to a task. Archive the task, find it under **Archived**, and restore it. In **Activity log**, check that your changes appear.
 5. In **Manage access**, create a viewer account with a unique test email. Open a private/incognito browser window at the same localhost URL, sign in as that viewer and change its temporary password. Confirm it can see details and download reports, and has no task-editing or account-management controls.
 6. Update a task as admin, then refresh the viewer's task list to see the shared change. Close/reopen the browser, or stop and restart the dev server, and verify your data remains.
-7. Delete your trial tasks, remove unused trial departments/owners, and disable the viewer account when finished.
+7. Delete your trial tasks, remove unused trial departments/people, and disable the viewer account when finished.
 
 Deploy after your local review. Use Shashi's email and name for the production bootstrap admin; he will control tasks, assignments and access to other accounts. Your local login and trial data are independent of production.
 

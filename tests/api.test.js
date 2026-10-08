@@ -115,6 +115,72 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal(log[1].after.version, 3);
   });
 
+  test('records who assigned a task and updates it only when the assignee changes', async () => {
+    const id = randomUUID();
+    await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,must_change_password,created_at,updated_at)
+      VALUES (?,?,?,?,'admin',0,?,?)`).run(id, 'Second Admin', 'second@example.com', await hashPassword(viewerPassword), now(), now());
+    const second = request.agent(app);
+    const secondCsrf = (await second.post('/api/auth/login').send({ email: 'second@example.com', password: viewerPassword })).body.csrfToken;
+    const meera = (await write(admin, 'post', '/api/owners', adminCsrf, { name: 'Meera' })).body.item;
+    const draft = { title: 'Assignment trail', departmentId: departments[0].id, workstream: 'Tests', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '' };
+    const unassigned = (await write(admin, 'post', '/api/tasks', adminCsrf, draft)).body.task;
+    assert.equal(unassigned.assignedBy, '');
+    const assigned = (await write(admin, 'patch', `/api/tasks/${unassigned.id}`, adminCsrf, { version: 1, ownerId: owner.id })).body.task;
+    assert.equal(assigned.owner, owner.name);
+    assert.equal(assigned.assignedBy, 'HR Admin');
+    const edited = (await write(second, 'patch', `/api/tasks/${assigned.id}`, secondCsrf, { version: 2, notes: 'Only notes changed' })).body.task;
+    assert.equal(edited.assignedBy, 'HR Admin');
+    assert.equal(edited.updatedBy, 'Second Admin');
+    const moved = (await write(second, 'patch', `/api/tasks/${edited.id}`, secondCsrf, { version: 3, ownerId: meera.id })).body.task;
+    assert.equal(moved.owner, 'Meera');
+    assert.equal(moved.assignedBy, 'Second Admin');
+    assert.equal((await viewer.get('/api/tracker')).body.tasks.find((task) => task.id === moved.id).assignedBy, 'Second Admin');
+    const csv = (await viewer.get('/api/reports/csv')).text;
+    assert.match(csv, /"Assigned to","Assigned by","Assigned on"/);
+    assert.match(csv, /"Assignment trail","Not started","Medium","Meera","Second Admin"/);
+    const cleared = (await write(admin, 'patch', `/api/tasks/${moved.id}`, adminCsrf, { version: 4, ownerId: '' })).body.task;
+    assert.equal(cleared.assignedBy, '');
+    const created = (await write(admin, 'post', '/api/tasks', adminCsrf, { ...draft, ownerId: owner.id })).body.task;
+    assert.equal(created.assignedBy, 'HR Admin');
+    for (const task of [cleared, created]) assert.equal((await write(admin, 'delete', `/api/tasks/${task.id}`, adminCsrf, { version: task.version })).status, 204);
+    assert.equal((await write(admin, 'delete', `/api/owners/${meera.id}`, adminCsrf)).status, 204);
+    await db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
+    await db.prepare('UPDATE users SET active=0 WHERE id=?').run(id);
+  });
+
+  test('archives tasks out of the active list, reports and edits, then restores them', async () => {
+    const draft = { title: 'No longer relevant task', departmentId: departments[0].id, workstream: 'Archive tests', status: 'In progress', priority: 'Low', ownerId: owner.id, assigned: '', due: '2026-01-01', notes: 'Superseded' };
+    const task = (await write(admin, 'post', '/api/tasks', adminCsrf, draft)).body.task;
+    assert.equal(task.archivedAt, '');
+    assert.equal((await write(viewer, 'post', `/api/tasks/${task.id}/archive`, viewerCsrf, { version: 1 })).status, 403);
+    assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: 2 })).status, 409);
+    assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, {})).status, 400);
+    assert.equal((await write(admin, 'post', `/api/tasks/missing/archive`, adminCsrf, { version: 1 })).status, 404);
+    const archived = await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: 1 });
+    assert.equal(archived.status, 200);
+    assert.ok(archived.body.task.archivedAt);
+    assert.equal(archived.body.task.archivedBy, 'HR Admin');
+    assert.equal(archived.body.task.version, 2);
+    assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: 2 })).status, 409);
+    const blocked = await write(admin, 'patch', `/api/tasks/${task.id}`, adminCsrf, { version: 2, status: 'Done' });
+    assert.equal(blocked.status, 409);
+    assert.match(blocked.body.error, /archived/);
+    // Archived tasks stay in the system and still protect the items they reference.
+    assert.ok((await viewer.get('/api/tracker')).body.tasks.find((item) => item.id === task.id).archivedAt);
+    assert.ok(!(await viewer.get('/api/reports/csv')).text.includes(draft.title));
+    const restored = await write(admin, 'post', `/api/tasks/${task.id}/restore`, adminCsrf, { version: 2 });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.task.archivedAt, '');
+    assert.equal(restored.body.task.archivedBy, '');
+    assert.equal(restored.body.task.status, 'In progress');
+    assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/restore`, adminCsrf, { version: 3 })).status, 409);
+    assert.match((await viewer.get('/api/reports/csv')).text, /No longer relevant task/);
+    assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: 3 })).status, 200);
+    assert.equal((await write(admin, 'delete', `/api/tasks/${task.id}`, adminCsrf, { version: 4 })).status, 204);
+    const log = (await admin.get('/api/audit')).body.entries.filter((entry) => entry.entityName === draft.title);
+    assert.deepEqual(log.map((entry) => entry.action), ['deleted', 'archived', 'restored', 'archived', 'created']);
+  });
+
   test('validates dates, fields, enum values, references and body size', async () => {
     const task = { title: 'Validation test', departmentId: departments[0].id, workstream: 'Tests', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '' };
     for (const patch of [{ title: '   ' }, { due: '2026-02-30' }, { due: '2026-99-01' }, { due: 'not-a-date' }, { assigned: '2026-10-05', due: '2026-10-01' }, { status: 'Surprise' }, { priority: 'Critical' }, { departmentId: randomUUID() }, { ownerId: randomUUID() }, { notes: 'x'.repeat(10001) }, { role: 'admin' }]) {

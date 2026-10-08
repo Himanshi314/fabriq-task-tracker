@@ -10,8 +10,8 @@ export function csvCell(value) {
 }
 
 export function createCsv(tasks, today) {
-  const header = ['S.no', 'Department', 'Workstream', 'Task', 'Status', 'Priority', 'Owner', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Last updated', 'Updated by'];
-  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, task.updatedAt, task.updatedBy]);
+  const header = ['S.no', 'Department', 'Workstream', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Last updated', 'Updated by'];
+  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, task.updatedAt, task.updatedBy]);
   return '\uFEFF' + [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }
 
@@ -71,7 +71,7 @@ export function createPdf(tasks, departments, today, scope) {
   const overdue = tasks.filter((task) => task.status !== 'Done' && task.due && task.due < today);
   if (overdue.length) table({
     startY: heading('Overdue tasks - needs attention'),
-    head: [['Task', 'Department', 'Owner', 'Due date', 'Status', 'Next step']],
+    head: [['Task', 'Department', 'Assigned to', 'Due date', 'Status', 'Next step']],
     body: overdue.map((task) => [task.title, task.department, task.owner || 'Unassigned', task.due, task.status, task.notes || '-']),
   });
   for (const department of departments) {
@@ -79,9 +79,9 @@ export function createPdf(tasks, departments, today, scope) {
     if (!list.length) continue;
     table({
       startY: heading(`${department.name} - detailed task list`),
-      head: [['Workstream', 'Task', 'Status', 'Priority', 'Owner', 'Assigned', 'Due', 'Notes / next step']],
-      body: list.map((task) => [task.workstream, task.title, task.status, task.priority, task.owner || 'Unassigned', task.assigned || '-', task.due || '-', task.notes || '-']),
-      columnStyles: { 0: { cellWidth: 86 }, 1: { cellWidth: 145 }, 2: { cellWidth: 66 }, 3: { cellWidth: 44 }, 4: { cellWidth: 60 }, 5: { cellWidth: 62 }, 6: { cellWidth: 62 }, 7: { cellWidth: 'auto' } },
+      head: [['Workstream', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due', 'Notes / next step']],
+      body: list.map((task) => [task.workstream, task.title, task.status, task.priority, task.owner || 'Unassigned', task.assignedBy || '-', task.assigned || '-', task.due || '-', task.notes || '-']),
+      columnStyles: { 0: { cellWidth: 80 }, 1: { cellWidth: 135 }, 2: { cellWidth: 62 }, 3: { cellWidth: 44 }, 4: { cellWidth: 60 }, 5: { cellWidth: 60 }, 6: { cellWidth: 58 }, 7: { cellWidth: 58 }, 8: { cellWidth: 'auto' } },
     });
   }
   const pages = doc.getNumberOfPages();

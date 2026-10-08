@@ -36,7 +36,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Collect Meera ID card');
   await editor.getByLabel('Workstream', { exact: true }).fill('Assignee QA');
-  await editor.getByLabel('Owner', { exact: true }).selectOption({ label: 'Meera Assignee' });
+  await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Meera Assignee' });
   await editor.getByLabel('Notes / next step').fill('Pick up from reception');
   await editor.getByRole('button', { name: 'Save task' }).click();
   await expect(editor).toHaveCount(0);
@@ -53,10 +53,10 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await expect(assignee.getByText('Assignee', { exact: true })).toBeVisible();
   await expect(assignee.locator('.task-row')).toHaveCount(1);
   await expect(assignee.getByRole('button', { name: 'Collect Meera ID card', exact: true })).toBeVisible();
-  for (const name of ['Add task', 'Excel CSV', 'Download report', 'Manage access', 'Departments & owners']) {
+  for (const name of ['Add task', 'Excel CSV', 'Download report', 'Manage access', 'Departments & people']) {
     await expect(assignee.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
-  await expect(assignee.getByLabel('Filter by owner')).toHaveCount(0);
+  await expect(assignee.getByLabel('Filter by assignee')).toHaveCount(0);
   await expect(assignee.getByRole('button', { name: /^Delete / })).toHaveCount(0);
   expect(await assignee.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await assignee.screenshot({ path: 'test-results/assignee-mobile.png', fullPage: true });
@@ -64,7 +64,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.getByRole('button', { name: 'Update Collect Meera ID card', exact: true }).click();
   const update = assignee.getByRole('dialog');
   await expect(update.getByLabel('Task', { exact: true })).toHaveCount(0);
-  await expect(update.getByLabel('Owner', { exact: true })).toHaveCount(0);
+  await expect(update.getByLabel('Assigned to', { exact: true })).toHaveCount(0);
   await update.getByLabel('Status', { exact: true }).selectOption('Done');
   await update.getByLabel('Notes / next step').fill('Collected and handed over.');
   await assignee.screenshot({ path: 'test-results/assignee-update.png' });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, UserRound, Flag, AlertCircle } from 'lucide-react';
+import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { STATUSES, PRIORITIES, statusClass } from '../../shared/constants.js';
 
@@ -8,6 +8,9 @@ function formFrom(task, departments, defaultDepartment) {
   return task ? Object.fromEntries(writable.map((key) => [key, task[key]])) : { title: '', departmentId: defaultDepartment || departments[0]?.id || '', workstream: '', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '' };
 }
 export const formatDate = (date) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
+export const formatDateTime = (value) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+// Who the task is for and who handed it to them; tasks from before this was recorded have no assigner.
+const Assignment = ({ task }) => <><div className="detail-item"><UserRound size={16} /><span>Assigned to: {task.owner || 'Unassigned'}</span></div>{task.owner && <div className="detail-item"><UserRoundPen size={16} /><span>Assigned by: {task.assignedBy || 'Not recorded'}</span></div>}</>;
 
 export default function TaskEditor({ task, departments, owners, workstreams, defaultDepartment, onSave, onClose, onReload }) {
   const [form, setForm] = useState(() => formFrom(task, departments, defaultDepartment));
@@ -33,14 +36,14 @@ export default function TaskEditor({ task, departments, owners, workstreams, def
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  return <Modal wide title={task ? 'Edit task' : 'Add a task'} subtitle={task ? 'Keep the details and next step up to date.' : 'Give the work a clear owner and next step.'} onClose={onClose} busy={busy}>
+  return <Modal wide title={task ? 'Edit task' : 'Add a task'} subtitle={task ? 'Keep the details and next step up to date.' : 'Say who it’s assigned to and what happens next.'} onClose={onClose} busy={busy}>
     <form className="task-form" onSubmit={submit}>
       <label className="full">Task<input name="title" value={form.title} onChange={change} placeholder="What needs to get done?" maxLength={200} required autoFocus /></label>
       <label>Department<select name="departmentId" aria-label="Department" value={form.departmentId} onChange={change} required>{departments.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
       <label>Workstream<input name="workstream" aria-label="Workstream" value={form.workstream} onChange={change} list="workstreams" placeholder="e.g. Pantry & Meals" maxLength={80} required /><datalist id="workstreams">{workstreams.map((value) => <option value={value} key={value} />)}</datalist></label>
       <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select></label>
       <label>Priority<select name="priority" aria-label="Priority" value={form.priority} onChange={change}>{PRIORITIES.map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label className="full">Owner<select name="ownerId" aria-label="Owner" value={form.ownerId} onChange={change}><option value="">Unassigned</option>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label className="full">Assigned to<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change}><option value="">Unassigned</option>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{form.ownerId && <small>{task && form.ownerId === task.ownerId ? task.assignedBy ? `Assigned by ${task.assignedBy}` : 'Who assigned this wasn’t recorded.' : 'You’ll be recorded as the person who assigned it.'}</small>}</label>
       <label>Assigned date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>
       <label>Due date<input name="due" type="date" value={form.due} min={form.assigned || undefined} onChange={change} /></label>
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What’s the latest? What happens next?" /></label>
@@ -50,10 +53,10 @@ export default function TaskEditor({ task, departments, owners, workstreams, def
   </Modal>;
 }
 
-export function TaskDetails({ task, onClose }) {
+export function TaskDetails({ task, onRestore, onClose }) {
   return <Modal title={task.title} subtitle={`${task.department} · ${task.workstream}`} wide onClose={onClose}>
-    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{task.status}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><div className="detail-item"><UserRound size={16} /><span>{task.owner || 'Unassigned'}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Assigned: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}</span></div></div>
-    <section className="detail-notes"><span className="eyebrow">Notes / next step</span><p>{task.notes || 'No notes added yet.'}</p></section><p className="muted detail-footer">Updated by {task.updatedBy} · {new Date(task.updatedAt).toLocaleString('en-IN')}</p>
+    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{task.status}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><Assignment task={task} /><div className="detail-item"><CalendarDays size={16} /><span>Assigned on: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}</span></div></div>
+    <section className="detail-notes"><span className="eyebrow">Notes / next step</span><p>{task.notes || 'No notes added yet.'}</p></section>{task.archivedAt && <div className="archived-note"><Archive size={16} /><span>Archived {formatDateTime(task.archivedAt)}{task.archivedBy && ` by ${task.archivedBy}`}. It is hidden from the active list, progress and reports{onRestore ? ' until you restore it.' : '.'}</span>{onRestore && <button className="button small" onClick={onRestore}>Restore task</button>}</div>}<p className="muted detail-footer">Updated by {task.updatedBy} · {new Date(task.updatedAt).toLocaleString('en-IN')}</p>
   </Modal>;
 }
 
@@ -82,7 +85,7 @@ export function UpdateTask({ task, onSave, onClose, onReload }) {
     finally { setBusy(false); }
   }
   return <Modal wide title={current.title} subtitle={`${current.department} · ${current.workstream}`} onClose={onClose} busy={busy}>
-    <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><div className="detail-item"><UserRound size={16} /><span>{current.owner || 'Unassigned'}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Assigned: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
+    <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><Assignment task={current} /><div className="detail-item"><CalendarDays size={16} /><span>Assigned on: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
     <form className="task-form update-task-form" onSubmit={submit}>
       <label className="full">Status<select name="status" aria-label="Status" value={form.status} onChange={change} autoFocus>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything HR should know?" /></label>

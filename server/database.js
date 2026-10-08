@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 2) throw new Error('This database was created by a newer app version.');
+    if (version > 3) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -78,6 +78,15 @@ async function migrate(db, seedTasks, seedOwner) {
         ALTER TABLE users ADD CONSTRAINT users_assignee_owner CHECK(role <> 'assignee' OR owner_id IS NOT NULL);
         CREATE INDEX users_owner ON users(owner_id);
         INSERT INTO schema_migrations (version) VALUES (2);
+      `);
+    }
+    if (version < 3) {
+      // Records who gave each task to its current assignee, and keeps archived tasks out of the active list.
+      await db.exec(`
+        ALTER TABLE tasks ADD COLUMN assigned_by TEXT REFERENCES users(id);
+        ALTER TABLE tasks ADD COLUMN archived_at TEXT;
+        ALTER TABLE tasks ADD COLUMN archived_by TEXT REFERENCES users(id);
+        INSERT INTO schema_migrations (version) VALUES (3);
       `);
     }
   });
@@ -142,15 +151,16 @@ export function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role, ownerId: user.owner_id || '', active: Boolean(user.active), mustChangePassword: Boolean(user.must_change_password), createdAt: user.created_at };
 }
 
-const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name
+const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name
   FROM tasks t JOIN departments d ON d.id=t.department_id
-  LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by`;
+  LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by LEFT JOIN users a ON a.id=t.assigned_by LEFT JOIN users ar ON ar.id=t.archived_by`;
 
 export function mapTask(t) {
   return {
     id: t.id, title: t.title, departmentId: t.department_id, department: t.department_name,
     workstream: t.workstream, status: t.status, priority: t.priority, ownerId: t.owner_id || '', owner: t.owner_name || '',
-    assigned: t.assigned, due: t.due, notes: t.notes, order: t.sort_order, version: t.version,
+    assignedBy: t.assigned_by_name || '', assigned: t.assigned, due: t.due, notes: t.notes, order: t.sort_order, version: t.version,
+    archivedAt: t.archived_at || '', archivedBy: t.archived_at ? t.archived_by_name || '' : '',
     createdAt: t.created_at, updatedAt: t.updated_at, updatedBy: t.updated_by_name || 'Original tracker',
   };
 }

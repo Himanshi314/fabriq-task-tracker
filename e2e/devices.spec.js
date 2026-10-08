@@ -98,7 +98,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await dialog.getByRole('button', { name: 'Save task', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel(`Status for ${title}`)).toHaveValue('Done');
-  await page.getByRole('button', { name: 'Departments & owners', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await expect(dialog.getByLabel('New department')).toBeVisible();
   await fits(page, '.modal, .catalog-pill'); await mobileInputs(page);
   await dialog.getByRole('button', { name: 'Access', exact: true }).click();

@@ -103,3 +103,21 @@
 .update-task-form { margin-top: 25px; }
 .user-row .owner-link { max-width: 120px; }
 .create-user-form .assignee-hint { grid-column: 1 / -1; font-size: 11px; color: var(--muted); line-height: 1.6; }
+
+/* Active and archived task folders. */
+.folder-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--border); margin: -4px 0 18px; }
+.folder-tabs button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; padding: 8px 2px 10px; font-size: 12px; color: #7e8b76; }
+.folder-tabs button:hover { color: var(--green); }
+.folder-tabs button.selected { color: var(--green); border-bottom-color: var(--green); font-weight: 550; }
+.folder-tabs button > span { font-size: 10px; color: #85947b; background: #e9efe2; border-radius: 5px; padding: 1px 6px; }
+.archived-note { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding: 12px 14px; border-radius: 8px; background: #f4f3ee; border: 1px solid #e6e3d6; color: #74705c; font-size: 12px; line-height: 1.5; }
+.archived-note > span { flex: 1 1 220px; }
+.archived-note svg { flex-shrink: 0; }
+/* Admin rows carry an archive action between edit and delete. */
+@media (min-width: 801px) and (pointer: fine), (min-width: 801px) and (pointer: none) {
+  .task-row.with-archive { grid-template-columns: minmax(180px, 1fr) 105px 110px 113px 90px; }
+}
+@media (min-width: 521px) and (max-width: 800px) and (pointer: fine), (min-width: 521px) and (max-width: 800px) and (pointer: none) {
+  .task-row.with-archive { grid-template-columns: minmax(0, 1fr) 128px 87px; }
+}
+@media (pointer: coarse) { .folder-tabs button { min-height: 44px; } }

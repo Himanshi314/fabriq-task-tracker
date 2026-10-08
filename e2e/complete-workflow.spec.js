@@ -37,7 +37,7 @@ test('every task field, status and priority saves and reloads through the UI', a
   await editor.getByLabel('Workstream', { exact: true }).fill('All UI fields');
   await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
   await editor.getByLabel('Priority', { exact: true }).selectOption('High');
-  await editor.getByLabel('Owner', { exact: true }).selectOption({ label: 'Shashi' });
+  await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Shashi' });
   await editor.getByLabel('Assigned date').fill('2026-09-30');
   await editor.getByLabel('Due date').fill('2026-10-15');
   const notes = 'Line one, "quoted"\nLine two: café / नमस्ते 👋';
@@ -61,9 +61,9 @@ test('every task field, status and priority saves and reloads through the UI', a
     await expect(editor.getByLabel(label, { exact: true })).toHaveValue(value);
   }
   await expect(editor.getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('IT');
-  await expect(editor.getByLabel('Owner', { exact: true }).locator('option:checked')).toHaveText('Shashi');
+  await expect(editor.getByLabel('Assigned to', { exact: true }).locator('option:checked')).toHaveText('Shashi');
   await editor.getByLabel('Task', { exact: true }).fill('Renamed complete UI task');
-  await editor.getByLabel('Owner', { exact: true }).selectOption('');
+  await editor.getByLabel('Assigned to', { exact: true }).selectOption('');
   await editor.getByLabel('Assigned date').fill('');
   await editor.getByLabel('Due date').fill('');
   await editor.getByLabel('Notes / next step').fill('');
@@ -110,7 +110,7 @@ test('cancel, Escape, backdrop dismissal, focus restoration and busy dialogs beh
 
 test('empty departments, inherited department selection and catalog removals work', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Departments & owners', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Remove Shashi', exact: true })).toBeDisabled();
   const dialog = page.getByRole('dialog');
   await page.getByLabel('New department').fill('Simulation empty team');
@@ -119,7 +119,7 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByLabel('New department').fill('simulation empty team');
   await dialog.getByRole('button', { name: 'Add', exact: true }).first().click();
   await expect(dialog.getByRole('alert')).toContainText('already exists');
-  await page.getByLabel('New owner').fill('Simulation owner');
+  await page.getByLabel('New person').fill('Simulation owner');
   await dialog.getByRole('button', { name: 'Add', exact: true }).last().click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -129,10 +129,10 @@ test('empty departments, inherited department selection and catalog removals wor
   await expect(page.getByRole('dialog').getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('Simulation empty team');
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('Simulation reassignment');
   await page.getByRole('dialog').getByLabel('Workstream').fill('Simulation');
-  await page.getByRole('dialog').getByLabel('Owner', { exact: true }).selectOption({ label: 'Simulation owner' });
+  await page.getByRole('dialog').getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Simulation owner' });
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Departments & owners', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -142,7 +142,7 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByRole('button', { name: 'Delete Simulation reassignment', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete task', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Departments & owners', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true }).click();
