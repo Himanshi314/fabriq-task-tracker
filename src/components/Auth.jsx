@@ -20,14 +20,19 @@ export function Login({ onLogin, notice }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  return <main className="login-page">
-    <section className="login-story"><Brand large /><div className="login-copy"><span className="eyebrow light">A little more organised.</span><h1>Good work starts<br />with a good setup.</h1><div className="login-points"><span><Check size={17} /> HR, IT & Admin in sync</span><span><Check size={17} /> Clear owners. Clear next steps.</span><span><Check size={17} /> Reports ready when you are</span></div></div><span className="story-footer">fabrIQ Setup Tracker</span></section>
-    <section className="login-form-side"><div className="login-card"><div className="login-icon"><LockKeyhole size={25} /></div><h2>Welcome back</h2><p>Sign in to your setup tracker.</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
-      <label>Email address<input name="email" type="email" autoComplete="username" placeholder="you@example.com" maxLength={254} required autoFocus /></label>
+  return <main className="login-page joint">
+    <section className="login-story" aria-label="fabrIQ and MEIL Tech Ventures">
+      <div className="story-band fabriq"><img className="story-logo fabriq" src="/brand/fabriq-wordmark-white.svg" alt="fabrIQ" /><span className="story-tag">An Analog and MEIL company</span></div>
+      <div className="story-band mtv"><div className="mtv-lockup"><img src="/brand/mtv-symbol-reversed.png" alt="" /><span>MEIL Tech<br />Ventures</span></div></div>
+      <div className="login-copy"><span className="eyebrow light">One team, two companies</span><h1>Every task,<br />every person,<br />in one place.</h1><div className="login-points"><span><Check size={17} /> fabrIQ and MTV, side by side</span><span><Check size={17} /> Your workspace in your company's colours</span><span><Check size={17} /> Clear owners. Clear next steps.</span></div></div>
+      <span className="story-footer">fabrIQ × MTV Task Tracker</span>
+    </section>
+    <section className="login-form-side"><div className="login-card"><div className="brand-pair" aria-hidden="true"><span className="pair fabriq"><img src="/brand/fabriq-q-forest.svg" alt="" />fabrIQ</span><span className="pair-join">×</span><span className="pair mtv"><img src="/brand/mtv-symbol-colour.png" alt="" />MTV</span></div><h2>Welcome back</h2><p>Sign in with your work email. We'll open your company's workspace.</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
+      <label>Work email<input name="email" type="email" autoComplete="username" placeholder="name@company.com" maxLength={254} required autoFocus /></label>
       <label>Password<input name="password" type="password" autoComplete="current-password" placeholder="Enter your password" minLength={1} maxLength={128} required /></label>
       {error && <div className="form-error" role="alert">{error}</div>}
       <button className="button primary login-submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<ArrowRight size={17} /></button>
-    </form><div className="login-help"><ShieldCheck size={16} /><p>Need access or a password reset?<br />Ask your HR admin.</p></div><div className="role-info"><span><ShieldCheck size={14} /> Admins manage</span><span><Eye size={14} /> Viewers stay informed</span></div></div></section>
+    </form><div className="login-help"><ShieldCheck size={16} /><p>Need access or a password reset?<br />Ask your admin.</p></div></div></section>
   </main>;
 }
 

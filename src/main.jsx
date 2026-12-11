@@ -1,7 +1,13 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import '@fontsource/outfit/400.css';
+import '@fontsource/outfit/500.css';
+import '@fontsource/outfit/600.css';
+import '@fontsource/sora/400.css';
+import '@fontsource/sora/600.css';
 import './styles.css';
+import './brand.css';
 
 class ErrorBoundary extends React.Component {
   state = { error: false };

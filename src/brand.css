@@ -1,0 +1,68 @@
+/* fabrIQ × MEIL Tech Ventures (MTV) brand layer.
+   fabrIQ: Forest #1B3C30 and its tints, Outfit (fabrIQ logo guidelines, Sep 2026).
+   MTV: Deep Navy #082563, Navy #093474, Cyan accent #0C9AB2, Red as a signal only, Sora
+   for headings (MTV brand guidelines master, Sep 2026). Neither brand uses gradients. */
+:root {
+  --fabriq: #1b3c30;
+  --fabriq-90: #325045;
+  --fabriq-70: #5f766e;
+  --fabriq-20: #d1d8d6;
+  --fabriq-10: #e8ecea;
+  --fabriq-5: #f4f5f5;
+  --mtv-deep: #082563;
+  --mtv: #093474;
+  --mtv-cyan: #0c9ab2;
+  --mtv-red: #ff0800;
+  --mtv-10: #e6ebf1;
+  --mtv-5: #f3f5f8;
+  --ink: #17202b;
+}
+
+/* ── Joint login ─────────────────────────────────────────────────────────────── */
+.login-page.joint { font-family: Outfit, Inter, -apple-system, "Segoe UI", sans-serif; }
+.joint .login-story {
+  /* Two solid fields meeting on a diagonal: fabrIQ above, MTV below. */
+  background: var(--mtv);
+  isolation: isolate;
+}
+.joint .story-band { position: absolute; inset: 0; z-index: -1; display: flex; padding: 52px 64px; }
+.joint .story-band.fabriq {
+  background: var(--fabriq);
+  clip-path: polygon(0 0, 100% 0, 100% 38%, 0 66%);
+  flex-direction: column; align-items: flex-start; gap: 10px;
+}
+.joint .story-band.mtv { align-items: flex-end; justify-content: flex-end; padding-bottom: 48px; }
+.joint .story-logo.fabriq { width: 170px; height: auto; display: block; }
+.joint .story-tag { color: var(--fabriq-20); font-size: 12px; letter-spacing: .01em; }
+.joint .mtv-lockup { display: flex; align-items: center; gap: 14px; color: #fff; }
+.joint .mtv-lockup img { width: 64px; height: auto; display: block; }
+.joint .mtv-lockup span { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 17px; line-height: 1.2; letter-spacing: -.01em; }
+.joint .login-copy { margin: auto 0; padding: 150px 0 120px; }
+.joint .login-copy h1 { font-family: Outfit, sans-serif; font-weight: 600; letter-spacing: -1.5px; }
+.joint .login-points { color: #e8ecea; }
+.joint .login-points svg { color: #6dc2d1; }
+.joint .story-footer { display: none; } /* the two logos already say whose tracker it is */
+
+.joint .login-card h2 { font-family: Outfit, sans-serif; font-weight: 600; letter-spacing: -.8px; color: var(--ink); }
+.joint .brand-pair { display: flex; align-items: center; gap: 10px; margin-bottom: 26px; }
+.joint .pair { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px 6px 7px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.joint .pair img { width: 20px; height: 20px; object-fit: contain; display: block; }
+.joint .pair.fabriq { background: var(--fabriq-10); color: var(--fabriq); }
+.joint .pair.mtv { background: var(--mtv-10); color: var(--mtv); font-family: Sora, Outfit, sans-serif; }
+.joint .pair-join { color: #9aa3ad; font-size: 13px; }
+.joint .login-card input:focus { border-color: var(--mtv-cyan); box-shadow: 0 0 0 3px #dbf0f3; }
+.joint .login-submit { background: var(--ink); border-color: var(--ink); }
+.joint .login-submit:hover:not(:disabled) { background: #26313d; }
+
+@media (max-width: 1100px) {
+  .joint .story-band { padding: 40px 30px; }
+}
+@media (max-width: 760px) {
+  .joint .story-band { padding: 25px; }
+  .joint .story-band.fabriq { clip-path: polygon(0 0, 100% 0, 100% 46%, 0 72%); }
+  .joint .story-band.mtv { padding-bottom: 22px; }
+  .joint .story-logo.fabriq { width: 120px; }
+  .joint .mtv-lockup img { width: 40px; }
+  .joint .mtv-lockup span { font-size: 13px; }
+  .joint .login-copy { padding: 70px 0 64px; }
+}

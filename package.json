@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "24.x" },
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "setup": "node scripts/setup.js",
     "dev": "concurrently -k -n api,web \"node --watch server/index.js\" \"vite --host 127.0.0.1\"",
@@ -20,6 +22,9 @@
     "user:reset": "node scripts/reset-password.js"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.3.14",
+    "@fontsource/outfit": "^5.3.1",
+    "@fontsource/sora": "^5.3.1",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
@@ -28,7 +33,6 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.2",
     "lucide-react": "^0.577.0",
-    "@electric-sql/pglite": "^0.3.14",
     "pg": "^8.16.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
