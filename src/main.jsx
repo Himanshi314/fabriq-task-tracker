@@ -8,6 +8,8 @@ import '@fontsource/sora/400.css';
 import '@fontsource/sora/600.css';
 import './styles.css';
 import './brand.css';
+import './shell.css';
+import './login.css';
 
 class ErrorBoundary extends React.Component {
   state = { error: false };

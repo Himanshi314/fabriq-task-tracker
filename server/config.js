@@ -22,7 +22,36 @@ export function readConfig(env = process.env) {
     // Reference data is available only in development, never in production.
     seedTasks: !production && env.SEED_TASKS !== 'false',
     admin: { name: env.ADMIN_NAME || 'HR Admin', email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD },
+    // Work-email domains of each company, e.g. "fabriq:fabriq.in;mtv:meiltechventures.com".
+    // Sign-in checks the email against the company the person picks. Empty: no check.
+    companyDomains: parseCompanyDomains(env.COMPANY_DOMAINS || ''),
+    // The Super Admin is a company-wide view (screen-shared), so it doesn't give out tasks. Only the original
+    // test suites, written when HR admins created every task, switch this on.
+    superAdminTasks: env.SUPER_ADMIN_TASKS === 'true',
   };
+}
+
+export function parseCompanyDomains(text) {
+  const domains = {};
+  for (const part of text.split(';')) {
+    const [company, list = ''] = part.split(':');
+    if (!company.trim()) continue;
+    domains[company.trim().toLowerCase()] = list.split(',').map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+  }
+  return domains;
+}
+
+/** Whether the email may sign in as that company: its domain is listed for the company, or no domains are set. */
+export function emailMatchesCompany(email, company, domains = {}) {
+  const list = domains?.[company];
+  if (!list?.length) return true;
+  const domain = email.split('@').pop().toLowerCase();
+  return list.some((d) => domain === d || domain.endsWith(`.${d}`));
+}
+
+/** The company whose listed domain the email uses; fabrIQ when none matches. */
+export function companyForEmail(email, domains = {}) {
+  return Object.keys(domains || {}).find((company) => domains[company].length && emailMatchesCompany(email, company, domains)) || 'fabriq';
 }
 
 export function todayIn(timezone) {

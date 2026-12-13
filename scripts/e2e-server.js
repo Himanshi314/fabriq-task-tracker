@@ -10,7 +10,9 @@ import { bootstrapAdmin, hashPassword } from '../server/security.js';
 import { createApp } from '../server/app.js';
 import { openTestDatabase } from '../tests/helpers.js';
 
-const config = { production: false, appOrigin: 'http://127.0.0.1:3002', timezone: 'Asia/Kolkata', trustProxy: 0, localDbPath: 'memory://' };
+// The original browser tests were written when admins created every task, so this server keeps that on;
+// port 3004 runs the real rule (the Super Admin only views) for the hand-over test.
+const config = { production: false, appOrigin: 'http://127.0.0.1:3002', timezone: 'Asia/Kolkata', trustProxy: 0, localDbPath: 'memory://', superAdminTasks: true };
 const db = await openTestDatabase(config);
 await bootstrapAdmin(db, { name: 'Shashi', email: 'hr@example.com', password: 'Temporary test password 2026!' });
 // Extra test accounts belong only to this isolated, in-memory browser-test server.
@@ -27,7 +29,8 @@ const secureApp = await createApp(db, { ...config, production: true, appOrigin: 
 const secureServer = https.createServer({ key: await readFile(path.join(certificateFolder, 'key.pem')), cert: await readFile(path.join(certificateFolder, 'cert.pem')) }, secureApp);
 secureServer.listen(3003, '127.0.0.1');
 const server = app.listen(3002, '127.0.0.1');
+const realServer = (await createApp(db, { ...config, appOrigin: 'http://127.0.0.1:3004', superAdminTasks: false })).listen(3004, '127.0.0.1');
 process.on('SIGTERM', async () => {
-  await Promise.all([server, secureServer].map((item) => new Promise((resolve) => item.close(resolve))));
+  await Promise.all([server, secureServer, realServer].map((item) => new Promise((resolve) => item.close(resolve))));
   await db.close(); await rm(certificateFolder, { recursive: true, force: true }); process.exit(0);
 });

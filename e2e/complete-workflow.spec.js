@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 const baseURL = 'http://127.0.0.1:3002';
 async function signIn(page, email = 'qa@example.com', password = 'QA admin password 2026!') {
   await page.goto('/');
-  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
 }
 async function write(page, method, endpoint, body = {}) {
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
@@ -34,11 +34,11 @@ test('every task field, status and priority saves and reloads through the UI', a
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill(title);
   await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'IT' });
-  await editor.getByLabel('Workstream', { exact: true }).fill('All UI fields');
+  await editor.getByLabel('Project', { exact: true }).fill('All UI fields');
   await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
   await editor.getByLabel('Priority', { exact: true }).selectOption('High');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Shashi' });
-  await editor.getByLabel('Assigned date').fill('2026-09-30');
+  await editor.getByLabel('Start date').fill('2026-09-30');
   await editor.getByLabel('Due date').fill('2026-10-15');
   const notes = 'Line one, "quoted"\nLine two: café / नमस्ते 👋';
   await editor.getByLabel('Notes / next step').fill(notes);
@@ -66,14 +66,14 @@ test('every task field, status and priority saves and reloads through the UI', a
   await page.reload();
   await folders.getByRole('button', { name: /^Done/ }).click();
   await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
-  for (const [label, value] of [['Task', title], ['Workstream', 'All UI fields'], ['Status', 'Done'], ['Priority', 'Low'], ['Assigned date', '2026-09-30'], ['Due date', '2026-10-15'], ['Notes / next step', notes]]) {
+  for (const [label, value] of [['Task', title], ['Project', 'All UI fields'], ['Status', 'Done'], ['Priority', 'Low'], ['Start date', '2026-09-30'], ['Due date', '2026-10-15'], ['Notes / next step', notes]]) {
     await expect(editor.getByLabel(label, { exact: true })).toHaveValue(value);
   }
   await expect(editor.getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('IT');
   await expect(editor.getByLabel('Assigned to', { exact: true }).locator('option:checked')).toHaveText('Shashi');
   await editor.getByLabel('Task', { exact: true }).fill('Renamed complete UI task');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption('');
-  await editor.getByLabel('Assigned date').fill('');
+  await editor.getByLabel('Start date').fill('');
   await editor.getByLabel('Due date').fill('');
   await editor.getByLabel('Notes / next step').fill('');
   await editor.getByRole('button', { name: 'Save task', exact: true }).click();
@@ -137,7 +137,7 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByRole('button', { name: 'Add task', exact: true }).first().click();
   await expect(page.getByRole('dialog').getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('Simulation empty team');
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('Simulation reassignment');
-  await page.getByRole('dialog').getByLabel('Workstream').fill('Simulation');
+  await page.getByRole('dialog').getByLabel('Project').fill('Simulation');
   await page.getByRole('dialog').getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Simulation owner' });
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -203,7 +203,7 @@ test('password mismatch and incorrect current password recover, and old sessions
   const ctx = await browser.newContext({ baseURL });
   const colleague = await ctx.newPage();
   await colleague.goto('/');
-  await colleague.getByLabel('Email address').fill('own.password@example.com');
+  await colleague.getByRole('radio', { name: 'fabrIQ' }).check(); await colleague.getByLabel('Work email').fill('own.password@example.com');
   await colleague.getByLabel('Password', { exact: true }).fill(initial);
   await colleague.getByRole('button', { name: 'Sign in', exact: true }).click();
   await colleague.getByLabel('Temporary password').fill(initial);
@@ -217,7 +217,7 @@ test('password mismatch and incorrect current password recover, and old sessions
   await expect(colleague.getByRole('alert')).toContainText('Current password is incorrect');
   await colleague.getByLabel('Temporary password').fill(initial);
   await colleague.getByRole('button', { name: 'Save password' }).click();
-  await expect(colleague.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   const otherCtx = await browser.newContext({ baseURL });
   const other = await otherCtx.newPage();
   await signIn(other, 'own.password@example.com', 'Browser own permanent password!');
@@ -233,7 +233,7 @@ test('password mismatch and incorrect current password recover, and old sessions
   await expect(colleague.getByRole('dialog')).toHaveCount(0);
   await other.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(colleague.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   await ctx.close(); await otherCtx.close();
 });
 
@@ -295,15 +295,15 @@ test('initial connection and sign-in failures can be retried without losing inpu
   await page.unroute('**/api/auth/me');
   await page.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await page.getByLabel('Email address').fill('qa@example.com');
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.route('**/api/auth/login', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Cannot connect');
-  await expect(page.getByLabel('Email address')).toHaveValue('qa@example.com');
+  await expect(page.getByLabel('Work email')).toHaveValue('qa@example.com');
   await page.unroute('**/api/auth/login');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   await page.route('**/api/users', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Manage access' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot connect');
@@ -360,8 +360,9 @@ for (const width of [320, 390, 768, 1440]) test(`login, task editor, settings an
   await page.goto('/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await signIn(page);
-  await expect(page.getByRole('img', { name: 'fabrIQ — An Analog & MEIL JV' })).toBeVisible();
-  await expect.poll(() => page.locator('.brand img').evaluate((img) => img.naturalWidth)).toBe(8000);
+  // A fabrIQ account's header carries the fabrIQ wordmark, fully loaded.
+  await expect(page.locator('.company-brand img[alt="fabrIQ"]:visible')).toBeVisible();
+  await expect.poll(() => page.locator('.company-brand img:visible').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
   if (width === 1440 || width === 320) await page.getByRole('banner').screenshot({ path: `test-results/logo-header-${width}.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
@@ -377,8 +378,8 @@ for (const width of [320, 390, 768, 1440]) test(`login, task editor, settings an
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
   await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'View Attendance management', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // A viewer who isn't linked to a person has no tasks of their own, and sees nobody else's.
+  await expect(page.getByRole('button', { name: 'View Attendance management', exact: true })).toHaveCount(0);
+  await expect(page.locator('.empty-state')).toBeVisible();
   expect(errors).toEqual([]);
 });

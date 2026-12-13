@@ -10,12 +10,12 @@ export function csvCell(value) {
 }
 
 export function createCsv(tasks, today) {
-  const header = ['S.no', 'Department', 'Workstream', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Last updated', 'Updated by'];
+  const header = ['S.no', 'Department', 'Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Last updated', 'Updated by'];
   const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, task.updatedAt, task.updatedBy]);
   return '\uFEFF' + [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }
 
-const colors = { 'Not started': [105, 115, 124], 'In progress': [45, 109, 197], Blocked: [193, 68, 57], Done: [36, 118, 82] };
+const colors = { 'Not started': [105, 115, 124], 'In progress': [45, 109, 197], Blocked: [193, 68, 57], 'Dependent on others': [176, 120, 30], Done: [36, 118, 82] };
 export function createPdf(tasks, departments, today, scope) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
   doc.setProperties({ title: 'fabrIQ Setup Status Report', author: 'fabrIQ', subject: `Setup status as of ${today}` });
@@ -41,7 +41,7 @@ export function createPdf(tasks, departments, today, scope) {
   for (const status of STATUSES) {
     doc.setTextColor(...colors[status]);
     doc.text(`${status}: ${summary.counts[status]}`, x, 145);
-    x += 175;
+    x += 150;
   }
   const table = (options) => autoTable(doc, {
     margin: { left: margin, right: margin, top: 36, bottom: 32 },
@@ -53,10 +53,10 @@ export function createPdf(tasks, departments, today, scope) {
   });
   table({
     startY: 163,
-    head: [['Department', 'Total', 'Not started', 'In progress', 'Blocked', 'Done', 'Completion', 'Overdue']],
+    head: [['Department', 'Total', 'Not started', 'In progress', 'Blocked', 'Dependent on others', 'Done', 'Completion', 'Overdue']],
     body: departments.map((department) => {
       const s = summarize(tasks.filter((task) => task.departmentId === department.id), today);
-      return [department.name, s.total, s.counts['Not started'], s.counts['In progress'], s.counts.Blocked, s.done, `${s.percent}%`, s.overdue];
+      return [department.name, s.total, s.counts['Not started'], s.counts['In progress'], s.counts.Blocked, s.counts['Dependent on others'], s.done, `${s.percent}%`, s.overdue];
     }),
   });
   function heading(text) {
@@ -79,7 +79,7 @@ export function createPdf(tasks, departments, today, scope) {
     if (!list.length) continue;
     table({
       startY: heading(`${department.name} - detailed task list`),
-      head: [['Workstream', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due', 'Notes / next step']],
+      head: [['Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due', 'Notes / next step']],
       body: list.map((task) => [task.workstream, task.title, task.status, task.priority, task.owner || 'Unassigned', task.assignedBy || '-', task.assigned || '-', task.due || '-', task.notes || '-']),
       columnStyles: { 0: { cellWidth: 80 }, 1: { cellWidth: 135 }, 2: { cellWidth: 62 }, 3: { cellWidth: 44 }, 4: { cellWidth: 60 }, 5: { cellWidth: 60 }, 6: { cellWidth: 58 }, 7: { cellWidth: 58 }, 8: { cellWidth: 'auto' } },
     });

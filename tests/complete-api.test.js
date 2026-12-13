@@ -10,7 +10,8 @@ import { RateLimitStore } from '../server/rate-limit-store.js';
 import { readConfig } from '../server/config.js';
 import { STATUSES, PRIORITIES } from '../shared/constants.js';
 
-const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0 };
+// Written when HR admins created every task; the Super Admin rule itself is tested in tests/super-admin.test.js.
+const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, superAdminTasks: true };
 const password = 'Complete QA original password!';
 let db, app, server, admin, viewer, csrf, viewerCsrf, adminId, viewerId, hash, dept, owner;
 const write = (agent, method, endpoint, token, body = {}) => agent[method](`/api${endpoint}`).set('Origin', config.appOrigin).set('X-CSRF-Token', token).send(body);
@@ -24,7 +25,7 @@ async function makeUser(name, role = 'viewer', mustChange = false) {
 }
 async function login(email, secret = password) {
   const agent = request.agent(server);
-  const response = await agent.post('/api/auth/login').send({ email, password: secret });
+  const response = await agent.post('/api/auth/login').send({ company: 'fabriq', email, password: secret });
   assert.equal(response.status, 200);
   return { agent, csrf: response.body.csrfToken, cookie: response.headers['set-cookie'][0].split(';')[0] };
 }
@@ -72,7 +73,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     for (const body of [{}, { email: 'not-email', password }, { email: `${adminId}@example.com`, password: '' }, { email: `${adminId}@example.com`, password: 'x'.repeat(129) }, { email: `${adminId}@example.com`, password, role: 'admin' }]) {
       assert.equal((await request(app).post('/api/auth/login').send(body)).status, 400);
     }
-    assert.ok([400, 401].includes((await request(app).post('/api/auth/login').send({ email: "'OR'1'='1@example.com", password })).status));
+    assert.ok([400, 401].includes((await request(app).post('/api/auth/login').send({ company: 'fabriq', email: "'OR'1'='1@example.com", password })).status));
     for (const token of ['garbage', 'a'.repeat(63), 'a'.repeat(64), 'A'.repeat(64), 'a'.repeat(65)]) {
       assert.equal((await request(app).get('/api/tracker').set('Cookie', `fabriq_session=${token}`)).status, 401);
     }
@@ -115,7 +116,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     assert.equal((await other.agent.get('/api/tracker')).status, 401);
     assert.equal((await write(admin, 'post', '/tasks', csrf, taskBody())).status, 403);
     assert.equal((await write(admin, 'post', '/tasks', changed.body.csrfToken, taskBody())).status, 201);
-    assert.equal((await request(app).post('/api/auth/login').send({ email: `${adminId}@example.com`, password })).status, 401);
+    assert.equal((await request(app).post('/api/auth/login').send({ company: 'fabriq', email: `${adminId}@example.com`, password })).status, 401);
   });
 
   test('viewers can change their own password and still cannot manage the workspace', async () => {
@@ -127,16 +128,17 @@ describe('Complete local API simulation', { concurrency: false }, () => {
   });
 
   test('all statuses and priorities round-trip alongside blank fields and Unicode notes', async () => {
-    for (const status of STATUSES) for (const priority of PRIORITIES) {
+    // "Dependent on others" only comes from adding who a task waits on (see the dependencies tests).
+    for (const status of STATUSES.filter((value) => value !== 'Dependent on others')) for (const priority of PRIORITIES) {
       const body = taskBody({ title: `${status}/${priority} task`, status, priority, ownerId: '', assigned: '', due: '', notes: 'Shashi’s next step\nनमस्ते — café 👋' });
       const created = await write(admin, 'post', '/tasks', csrf, body);
       assert.equal(created.status, 201);
       for (const [key, value] of Object.entries(body)) assert.equal(created.body.task[key], value, key);
     }
-    const tasks = (await viewer.get('/api/tracker')).body.tasks;
+    const tasks = (await admin.get('/api/tracker')).body.tasks;
     assert.equal(tasks.length, 12);
     assert.ok(tasks.every((task) => task.owner === '' && task.version === 1 && task.updatedBy === 'QA Admin'));
-    const csv = await viewer.get('/api/reports/csv');
+    const csv = await admin.get('/api/reports/csv');
     assert.match(csv.text, /नमस्ते/); assert.match(csv.text, /café/); assert.match(csv.text, /👋/);
   });
 
@@ -152,7 +154,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
       assert.equal((await write(admin, 'patch', `/tasks/${task.id}`, csrf, { version: 2, ...bad })).status, 400);
     }
     assert.equal((await write(admin, 'patch', `/tasks/${task.id}`, csrf, { version: 1, notes: 'Stale overwrite' })).status, 409);
-    const current = (await viewer.get('/api/tracker')).body.tasks[0];
+    const current = (await admin.get('/api/tracker')).body.tasks[0];
     assert.deepEqual(current, changed.body.task);
     assert.equal((await admin.get('/api/audit')).body.entries.length, 2);
   });
@@ -171,10 +173,13 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     const notes = 'a'.repeat(10000);
     const response = await write(admin, 'post', '/tasks', csrf, taskBody({ title: "Vendor's task; DROP TABLE tasks; --", workstream: 'x'.repeat(80), notes }));
     assert.equal(response.status, 201); assert.equal(response.body.task.notes.length, 10000);
-    for (const patch of [{ title: 'x'.repeat(201) }, { workstream: 'x'.repeat(81) }, { workstream: '   ' }, { ownerId: 3 }, { assigned: null }, { departmentId: null }]) {
+    for (const patch of [{ title: 'x'.repeat(201) }, { workstream: 'x'.repeat(81) }, { ownerId: 3 }, { assigned: null }, { departmentId: null }]) {
       assert.equal((await write(admin, 'post', '/tasks', csrf, taskBody(patch))).status, 400);
     }
-    assert.equal((await viewer.get('/api/tracker')).body.tasks.length, 1);
+    // A blank project means no project.
+    const loose = await write(admin, 'post', '/tasks', csrf, taskBody({ title: 'No project', workstream: '   ' }));
+    assert.equal(loose.status, 201); assert.deepEqual([loose.body.task.workstream, loose.body.task.projectId], ['', '']);
+    assert.equal((await admin.get('/api/tracker')).body.tasks.length, 2);
   });
 
   test('catalog names trim, duplicates are case-insensitive, and missing items return 404', async () => {
@@ -242,13 +247,13 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     await write(admin, 'post', '/tasks', csrf, taskBody({ title: 'Included report task', notes: 'Line one\nLine two, "quoted"', due: '2026-09-29' }));
     await write(admin, 'post', '/tasks', csrf, taskBody({ title: 'Excluded report task', departmentId: second.id }));
     for (const format of ['csv', 'pdf']) {
-      let req = viewer.get(`/api/reports/${format}?departmentId=${dept}&search=does-not-match&status=Done`);
+      let req = admin.get(`/api/reports/${format}?departmentId=${dept}&search=does-not-match&status=Done`);
       if (format === 'pdf') req = req.buffer(true).parse((res, cb) => { const chunks = []; res.on('data', (chunk) => chunks.push(chunk)); res.on('end', () => cb(null, Buffer.concat(chunks))); });
       const result = await req;
       assert.equal(result.status, 200); assert.match(result.headers['content-disposition'], new RegExp(`\\.${format}`));
       const contents = format === 'pdf' ? result.body.toString() : result.text;
       assert.match(contents, /Included report task/); assert.ok(!contents.includes('Excluded report task'));
-      assert.equal((await viewer.get(`/api/reports/${format}?departmentId=${dept}&departmentId=${second.id}`)).status, 400);
+      assert.equal((await admin.get(`/api/reports/${format}?departmentId=${dept}&departmentId=${second.id}`)).status, 400);
     }
     await write(admin, 'delete', '/departments/' + second.id, csrf); // In-use department is intentionally retained.
   });
@@ -272,7 +277,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     const results = await Promise.all(Array.from({ length: 15 }, (_, i) => write(admin, 'patch', `/tasks/${id}`, csrf, { version: 1, notes: `Winner ${i}` })));
     assert.equal(results.filter((result) => result.status === 200).length, 1);
     assert.equal(results.filter((result) => result.status === 409).length, 14);
-    const reads = await Promise.all(Array.from({ length: 15 }, () => viewer.get('/api/tracker')));
+    const reads = await Promise.all(Array.from({ length: 15 }, () => admin.get('/api/tracker')));
     assert.ok(reads.every((result) => result.status === 200 && result.body.tasks.length === 40));
     const entries = (await admin.get('/api/audit')).body.entries;
     assert.equal(entries.length, 41);

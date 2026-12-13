@@ -1,14 +1,33 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, Search, Download, FileText, RefreshCw, SlidersHorizontal, UsersRound, Activity, LogOut, KeyRound, ChevronDown, ArrowUpRight, CircleCheck, CircleDashed, CircleAlert, Clock3, X, Pencil, Trash2, Eye, UserRoundCheck, Archive, ArchiveRestore, ListChecks, PartyPopper } from 'lucide-react';
+import { Plus, Search, Download, FileText, RefreshCw, SlidersHorizontal, UsersRound, Activity, LogOut, KeyRound, ChevronDown, ArrowUpRight, CircleCheck, CircleDashed, CircleAlert, Clock3, X, Pencil, Trash2, Eye, UserRoundCheck, Archive, ArchiveRestore, ListChecks, Sun, PartyPopper, FolderKanban, Hourglass, Crown } from 'lucide-react';
 import { api, downloadReport } from '../api.js';
-import { STATUSES, statusClass, summarize } from '../../shared/constants.js';
+import { STATUSES, WAITING, statusClass, summarize } from '../../shared/constants.js';
 import { Brand } from './Auth.jsx';
 import TaskEditor, { TaskDetails, UpdateTask, DeleteTask, formatDate, formatDateTime } from './TaskEditor.jsx';
 import Settings from './Settings.jsx';
+import Dependencies from './Dependencies.jsx';
+import Projects from './Projects.jsx';
+import Requests, { MoveDate, DueHistory, formatDue } from './Requests.jsx';
+import MyDay from './MyDay.jsx';
+import People from './People.jsx';
+import { LayoutGrid, CalendarCheck2, TimerReset, CirclePause, CirclePlay } from 'lucide-react';
 
-const icons = { 'Not started': CircleDashed, 'In progress': Clock3, Blocked: CircleAlert, Done: CircleCheck };
+const icons = { 'Not started': CircleDashed, 'In progress': Clock3, Blocked: CircleAlert, [WAITING]: Hourglass, Done: CircleCheck };
 const deptClass = (name) => ({ HR: 'hr', IT: 'it', Admin: 'admin' })[name] || 'other';
 const initials = (name) => name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase();
+const GROUP_KEY = 'tracker-group-by';
+// Everyone working on a task: the person it was given to and anyone sharing it.
+const onTask = (task, id) => task.ownerId === id || (task.partners || []).some((p) => p.ownerId === id);
+const peopleOn = (task) => [task.ownerId || 'unassigned', ...(task.partners || []).map((p) => p.ownerId)];
+// How long an open task has been going: from its start date (or the day it was added) to today.
+export function ageOf(task, today) {
+  const start = task.assigned || (task.createdAt || '').slice(0, 10);
+  if (!start || task.status === 'Done' || task.archivedAt) return null;
+  return Math.max(0, Math.round((Date.parse(today) - Date.parse(start)) / 86400000));
+}
+export const AGE_BUCKETS = [['0–3 days', 0, 3, 'fresh'], ['4–7 days', 4, 7, 'warm'], ['8–14 days', 8, 14, 'old'], ['15+ days', 15, Infinity, 'stale']];
+const LENS_KEY = 'tracker-lens';
+const savedGroup = () => { try { return localStorage.getItem(GROUP_KEY) === 'project' ? 'project' : 'person'; } catch { return 'person'; } };
 const cheers = ['Nice one!', 'Done and dusted.', 'One less thing to do.', 'Ticked off.', 'Great work!', 'Another one done.'];
 const confettiColors = ['#a992c5', '#72a7a3', '#c2a574', '#86a788', '#d7eab4', '#6a96cd', '#e0a28f'];
 // A fixed spread of pieces flung upwards from above the toast, then falling away.
@@ -18,13 +37,20 @@ const confetti = Array.from({ length: 26 }, (_, index) => {
   return { '--x': `${Math.cos(angle) * distance}px`, '--y': `${Math.sin(angle) * distance}px`, '--r': `${Math.round(Math.random() * 720 - 360)}deg`, '--d': `${Math.round(Math.random() * 120)}ms`, '--c': confettiColors[index % confettiColors.length] };
 });
 
-export default function Tracker({ user, onLogout, onPassword }) {
+export default function Tracker({ user, onLogout, onPassword, onProfile }) {
   const [data, setData] = useState(null);
   const [dept, setDept] = useState('');
   const [status, setStatus] = useState('');
   const [attention, setAttention] = useState('');
+  // Filter the list to one age band from the Task aging box.
+  const [ageBand, setAgeBand] = useState('');
   const [query, setQuery] = useState('');
   const [owner, setOwner] = useState('');
+  // Projects are the task's workstream; the list can be read person by person or project by project.
+  const [project, setProject] = useState('');
+  const [groupBy, setGroupBy] = useState(savedGroup);
+  // People who aren't HR see their own tasks; leads switch to "Projects I lead" for their teams' tasks.
+  const [lensChoice, setLensChoice] = useState(() => { try { return ['lead', 'team'].includes(localStorage.getItem(LENS_KEY)) ? localStorage.getItem(LENS_KEY) : 'mine'; } catch { return 'mine'; } });
   const [view, setView] = useState('active');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -35,13 +61,40 @@ export default function Tracker({ user, onLogout, onPassword }) {
   const [updating, setUpdating] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [settings, setSettings] = useState('');
+  const [waiting, setWaiting] = useState(null);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  // Which page of the workspace is open: the dashboard, all projects, or (Super Admin) the people directory.
+  const [page, setPage] = useState('overview');
+  const [moving, setMoving] = useState(null);
   const [pending, setPending] = useState(new Set());
   const [exporting, setExporting] = useState('');
   const [lastSynced, setLastSynced] = useState(null);
   const request = useRef(0);
   const admin = user.role === 'admin';
-  const assignee = user.role === 'assignee';
+  // Everyone except HR admins (assignees and viewers) works from their own tasks.
+  const assignee = !admin;
   const canUpdate = admin || assignee;
+  // Project leads run their projects' tasks; anyone updates the status of tasks given to them.
+  const projectList = useMemo(() => data?.projects || [], [data]);
+  const myLeadIds = useMemo(() => new Set(projectList.filter((item) => item.leads.some((lead) => lead.ownerId && lead.ownerId === user.ownerId)).map((item) => item.id)), [projectList, user.ownerId]);
+  // People who report to you (they named your email as their manager).
+  const teamIds = useMemo(() => new Set(data?.team || []), [data]);
+  const leadsOf = useMemo(() => new Map(projectList.map((item) => [item.name, item.leads])), [projectList]);
+  const canManage = (task) => admin || myLeadIds.has(task.projectId);
+  // Yours if it was given to you or you share it with them.
+  const isMine = (task) => Boolean(user.ownerId) && onTask(task, user.ownerId);
+  // Anyone linked to a person can give anyone a task.
+  // The Super Admin is the company-wide view: it doesn't create or assign tasks.
+  const superView = admin && !data?.superAdminTasks;
+  const canAdd = admin ? !superView : Boolean(user.ownerId);
+  const asks = (task) => task.assignedById === user.id && (task.acceptance !== 'accepted' || isMine(task));
+  const editorMode = (task) => !task ? (admin ? 'full' : 'new') : admin ? 'full' : myLeadIds.has(task.projectId) ? 'lead' : 'ask';
+  const canMove = (task) => task.acceptance === 'accepted' && task.status !== 'Done' && Boolean(task.due) && !task.archivedAt && (canManage(task) || isMine(task));
+  const lens = assignee ? (lensChoice === 'lead' && myLeadIds.size > 0 ? 'lead' : lensChoice === 'team' && teamIds.size > 0 ? 'team' : 'mine') : 'all';
+  const chooseLens = (value) => { setLensChoice(value); setOwner(''); setProject(''); setDept(''); setStatus(''); setAttention(''); setView('active'); try { localStorage.setItem(LENS_KEY, value); } catch { /* private mode */ } };
+  // Your own list needs no people tools; HR and the "Projects I lead" view see several people's tasks.
+  const wideView = lens !== 'mine';
+  const openTask = (task) => task.archivedAt ? setDetails(task) : canManage(task) || asks(task) ? setEditor({ task }) : isMine(task) && task.acceptance === 'accepted' ? setUpdating(task) : setDetails(task);
   const refresh = useCallback(async (quiet = false) => {
     const id = ++request.current;
     if (!quiet) setRefreshing(true);
@@ -61,6 +114,7 @@ export default function Tracker({ user, onLogout, onPassword }) {
     window.addEventListener('online', activeRefresh);
     return () => { clearInterval(timer); window.removeEventListener('focus', activeRefresh); window.removeEventListener('online', activeRefresh); request.current++; };
   }, [refresh]);
+  useEffect(() => { try { localStorage.setItem(GROUP_KEY, groupBy); } catch { /* only a preference */ } }, [groupBy]);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 4500); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => { if (!celebration) return; const timer = setTimeout(() => setCelebration(0), 1600); return () => clearTimeout(timer); }, [celebration]);
   async function save(id, body) {
@@ -72,12 +126,28 @@ export default function Tracker({ user, onLogout, onPassword }) {
     // A change into or out of Done moves the task between folders, so say where it went.
     const finished = result.task.status === 'Done';
     if (finished && before && before.status !== 'Done') setCelebration((count) => count + 1);
+    const sent = result.task.acceptance === 'pending' && (!before || before.ownerId !== result.task.ownerId);
+    if (sent) { setToast(`Sent to ${result.task.owner}. They’ll accept it with a date or tell you why not.`); return; }
     setToast(before && (before.status === 'Done') !== finished ? (finished ? `${cheers[Math.floor(Math.random() * cheers.length)]} Task moved to Done.` : 'Task reopened and moved back to Active.') : id ? 'Task updated.' : finished ? 'Task added under Done.' : 'Task added.');
   }
   async function changeStatus(task, value) {
+    // "Dependent on others" comes from saying who the task waits on, so picking it opens that instead.
+    if (value === WAITING && !(data.dependencies || []).some((item) => item.taskId === task.id && !item.resolvedAt)) { setWaiting(task); setToast('Add who this is waiting on. The status changes to “Dependent on others” by itself.'); return; }
     setPending((previous) => new Set(previous).add(task.id));
     try { await save(task.id, { status: value, version: task.version }); }
     catch (error) { setToast(error.message); }
+    finally { setPending((previous) => { const next = new Set(previous); next.delete(task.id); return next; }); }
+  }
+  // Park a task for later (or bring it back): it leaves Active for the Parked folder, keeping its status.
+  async function setParked(task, park) {
+    setPending((previous) => new Set(previous).add(task.id));
+    try {
+      const result = await api(`/tasks/${task.id}/${park ? 'park' : 'unpark'}`, { method: 'POST', body: { version: task.version } }).catch(async (error) => { if (error.status === 409) await refresh(true).catch(() => {}); throw error; });
+      request.current++;
+      setRefreshing(false);
+      setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? result.task : item), todayPicks: park ? (current.todayPicks || []).filter((item) => item.taskId !== task.id) : current.todayPicks }));
+      setToast(park ? 'Parked for later. You’ll find it under Parked.' : 'Back on the active list.');
+    } catch (error) { setToast(error.message); }
     finally { setPending((previous) => { const next = new Set(previous); next.delete(task.id); return next; }); }
   }
   async function setArchived(task, archive) {
@@ -98,6 +168,46 @@ export default function Tracker({ user, onLogout, onPassword }) {
     setData((current) => ({ ...current, tasks: current.tasks.filter((item) => item.id !== task.id) }));
     setToast('Task deleted.');
   }
+  // Dependencies: add who a task waits on, resolve once unblocked.
+  async function addDependency(task, body) {
+    const result = await api(`/tasks/${task.id}/dependencies`, { method: 'POST', body });
+    setData((current) => ({ ...current, dependencies: [...(current.dependencies || []), result.dependency], tasks: current.tasks.map((item) => item.id === result.task?.id ? result.task : item) }));
+    setToast(`${result.dependency.waitingOn} will see this as waiting on them.${result.task?.status === WAITING && task.status !== WAITING ? ' Status set to Dependent on others.' : ''}`);
+  }
+  async function resolveDependency(item, body) {
+    const result = await api(`/dependencies/${item.id}/resolve`, { method: 'POST', body });
+    const before = data.tasks.find((entry) => entry.id === item.taskId);
+    setData((current) => ({ ...current, dependencies: current.dependencies.map((entry) => entry.id === item.id ? result.dependency : entry), tasks: current.tasks.map((entry) => entry.id === result.task?.id ? result.task : entry) }));
+    setToast(`No longer waiting on ${item.waitingOn}.${before?.status === WAITING && result.task && result.task.status !== WAITING ? ` Back to ${result.task.status}.` : ''}`);
+  }
+  // Projects: start one, choose to lead one, step down or (HR) remove a lead.
+  const putProject = (project) => setData((current) => ({ ...current, projects: [...current.projects.filter((item) => item.id !== project.id), project] }));
+  async function createProject(name) { const { project } = await api('/projects', { method: 'POST', body: { name } }); putProject(project); setToast(project.leads.some((lead) => lead.ownerId === user.ownerId) ? `${project.name} started. You lead it.` : `${project.name} started.`); }
+  async function leadProject(project) { const result = await api(`/projects/${project.id}/lead`, { method: 'POST', body: {} }); putProject(result.project); setToast(`You now lead ${project.name}.`); if (assignee) refresh(true).catch(() => {}); }
+  async function removeLead(project, lead) { const result = await api(`/projects/${project.id}/leads/${lead.ownerId}`, { method: 'DELETE' }); putProject(result.project); setToast(lead.ownerId === user.ownerId ? `You stepped down as lead of ${project.name}.` : `${lead.name} no longer leads ${project.name}.`); if (assignee) refresh(true).catch(() => {}); }
+  // Asks: the receiver accepts (committing to a date) or declines; the asker resends or withdraws.
+  const putTask = (task) => { request.current++; setRefreshing(false); setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? task : item) })); };
+  async function acceptTask(task, body) { const result = await api(`/tasks/${task.id}/accept`, { method: 'POST', body: { ...body, version: task.version } }); putTask(result.task); setToast(`Accepted. You’ve committed to ${formatDue(result.task.due, result.task.dueTime)}.`); }
+  async function declineTask(task, body) { const result = await api(`/tasks/${task.id}/decline`, { method: 'POST', body: { ...body, version: task.version } }); putTask(result.task); setToast(`Declined. ${task.assignedBy || 'They'} will see your reason.`); }
+  async function resendTask(task, ownerId) { const result = await api(`/tasks/${task.id}`, { method: 'PATCH', body: { ownerId, version: task.version } }); putTask(result.task); setToast(result.task.acceptance === 'pending' ? `Sent to ${result.task.owner}.` : 'It’s yours now.'); }
+  async function withdrawTask(task) { const result = await api(`/tasks/${task.id}/archive`, { method: 'POST', body: { version: task.version } }); putTask(result.task); setToast('Ask withdrawn. It’s kept under Archived.'); }
+  // Daily to-do list: pick your own tasks for today, or take them off.
+  async function pickToday(task, picked) {
+    const key = `pick:${task.id}`;
+    setPending((previous) => new Set(previous).add(key));
+    try {
+      const result = await api(`/tasks/${task.id}/today`, { method: 'POST', body: { picked } });
+      setData((current) => ({ ...current, todayPicks: [...(current.todayPicks || []).filter((item) => item.ownerId !== user.ownerId || item.day !== result.day), ...result.todayPicks] }));
+      setToast(picked ? `Added to today: ${task.title}` : `Taken off today: ${task.title}`);
+    } catch (error) { setToast(error.message); }
+    finally { setPending((previous) => { const next = new Set(previous); next.delete(key); return next; }); }
+  }
+  async function moveDate(task, body) {
+    const result = await api(`/tasks/${task.id}/due`, { method: 'POST', body: { ...body, version: task.version } });
+    putTask(result.task);
+    refresh(true).catch(() => {});
+    setToast(`Date moved to ${formatDue(result.task.due, result.task.dueTime)}.`);
+  }
   async function exportFile(format) {
     setExporting(format);
     try { await downloadReport(format, dept, data.today); setToast(format === 'csv' ? 'Excel CSV downloaded.' : 'PDF report downloaded.'); }
@@ -105,48 +215,161 @@ export default function Tracker({ user, onLogout, onPassword }) {
     finally { setExporting(''); }
   }
   // Archived tasks stay in the system but leave the active list, progress and reports.
-  const live = useMemo(() => (data?.tasks || []).filter((task) => !task.archivedAt), [data]);
-  const current = useMemo(() => live.filter((task) => !dept || task.departmentId === dept), [live, dept]);
-  const archived = useMemo(() => (data?.tasks || []).filter((task) => task.archivedAt && (!dept || task.departmentId === dept)), [data, dept]);
+  const dependencies = useMemo(() => data?.dependencies || [], [data]);
+  const depsByTask = useMemo(() => { const map = new Map(); for (const item of dependencies) { if (!map.has(item.taskId)) map.set(item.taskId, []); map.get(item.taskId).push(item); } return map; }, [dependencies]);
+  const openDeps = useMemo(() => dependencies.filter((item) => !item.resolvedAt), [dependencies]);
+  // Open dependencies on a person: things other people are waiting on them for.
+  const waitingOnPerson = useMemo(() => { const map = new Map(); for (const item of openDeps) map.set(item.waitingOnId, (map.get(item.waitingOnId) || 0) + 1); return map; }, [openDeps]);
+  const waitingOnMe = assignee ? openDeps.filter((item) => item.waitingOnId === user.ownerId) : [];
+  const canEditDeps = (task) => admin || myLeadIds.has(task.projectId) || (Boolean(user.ownerId) && task.ownerId === user.ownerId);
+  const pickedToday = useMemo(() => new Set((data?.todayPicks || []).map((item) => item.taskId)), [data?.todayPicks]);
+  const canPick = (task) => isMine(task) && task.acceptance === 'accepted' && task.status !== 'Done' && !task.archivedAt && !task.parkedAt;
+  const dueHistory = (id) => (data?.dueChanges || []).filter((item) => item.taskId === id);
+  // Everything this person can open (for requests and My day), and the part this view shows.
+  const allLive = useMemo(() => (data?.tasks || []).filter((task) => !task.archivedAt), [data]);
+  const inLens = useCallback((task) => lens === 'all' || (lens === 'mine' ? Boolean(user.ownerId) && onTask(task, user.ownerId) : lens === 'team' ? [...teamIds].some((id) => onTask(task, id)) : myLeadIds.has(task.projectId)), [lens, user.ownerId, myLeadIds, teamIds]);
+  const live = useMemo(() => allLive.filter(inLens), [allLive, inLens]);
+  // Department and project filters combine: a department, a project, or a project within a department.
+  const inScope = useCallback((task) => (!dept || task.departmentId === dept) && (!project || task.workstream === project), [dept, project]);
+  const projects = useMemo(() => [...new Set(live.filter((task) => !dept || task.departmentId === dept).map((task) => task.workstream).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [live, dept]);
+  const current = useMemo(() => live.filter(inScope), [live, inScope]);
+  const archived = useMemo(() => (data?.tasks || []).filter((task) => task.archivedAt && inScope(task) && inLens(task)), [data, inScope, inLens]);
   // Done tasks leave the active list for their own folder but still count towards progress and reports.
-  const open = current.filter((task) => task.status !== 'Done');
+  // Parked tasks wait for later: out of Active, progress, overdue and aging until they're brought back.
+  const parked = current.filter((task) => task.parkedAt && task.status !== 'Done');
+  const working = current.filter((task) => !task.parkedAt || task.status === 'Done');
+  const open = working.filter((task) => task.status !== 'Done');
   const done = current.filter((task) => task.status === 'Done');
-  const folders = [{ id: 'active', name: 'Active', Icon: ListChecks, tasks: open }, { id: 'done', name: 'Done', Icon: CircleCheck, tasks: done }, ...(assignee ? [] : [{ id: 'archived', name: 'Archived', Icon: Archive, tasks: archived }])];
+  const folders = [{ id: 'active', name: 'Active', Icon: ListChecks, tasks: open }, { id: 'done', name: 'Done', Icon: CircleCheck, tasks: done }, ...(lens === 'mine' ? [] : [{ id: 'archived', name: 'Archived', Icon: Archive, tasks: archived }]), { id: 'parked', name: 'Parked for later', Icon: CirclePause, tasks: parked }];
   const inArchive = view === 'archived';
   const scoped = (folders.find((folder) => folder.id === view) || folders[0]).tasks;
-  const summary = summarize(current, data?.today || '');
-  const shown = scoped.filter((task) => (!status || task.status === status) && (!owner || (owner === 'unassigned' ? !task.ownerId : task.ownerId === owner)) && (!attention || (attention === 'overdue' ? task.status !== 'Done' && task.due && task.due < data.today : task.status !== 'Done' && !task.due)) && (!query.trim() || [task.title, task.department, task.workstream, task.owner, task.assignedBy, task.notes].join(' ').toLowerCase().includes(query.trim().toLowerCase())));
+  const summary = summarize(working, data?.today || '');
+  // What needs the signed-in person's answer or follow-up.
+  const incoming = allLive.filter((task) => isMine(task) && task.acceptance === 'pending');
+  const outgoing = superView ? [] : allLive.filter((task) => task.assignedById === user.id && task.ownerId && !isMine(task) && task.acceptance !== 'accepted');
+  // My day: what I picked for today (kept even once done, so the day's progress shows), and what I could pick.
+  const myPicks = (data?.tasks || []).filter((task) => isMine(task) && pickedToday.has(task.id) && !task.archivedAt);
+  // The week at a glance: tasks finished each day, Monday to Sunday, and the numbers in the top tiles.
+  const week = (() => {
+    if (!data) return [];
+    const [y, m, d] = data.today.split('-').map(Number);
+    const today = new Date(y, m - 1, d);
+    const monday = new Date(y, m - 1, d - (today.getDay() + 6) % 7);
+    return [...Array(7)].map((_, index) => {
+      const day = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index);
+      const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      return { key, label: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][index], name: day.toLocaleDateString('en-IN', { weekday: 'long' }), future: key > data.today, today: key === data.today, done: live.filter((task) => task.status === 'Done' && (task.updatedAt || '').slice(0, 10) === key).length };
+    });
+  })();
+  const weekDone = week.reduce((sum, day) => sum + day.done, 0);
+  const weekMax = Math.max(1, ...week.map((day) => day.done));
+  const liveIds = new Set(live.map((task) => task.id));
+  const plannedToday = (data?.todayPicks || []).filter((item) => liveIds.has(item.taskId));
+  const plannedDone = plannedToday.filter((item) => live.find((task) => task.id === item.taskId)?.status === 'Done').length;
+  const activeProjects = new Set(live.filter((task) => task.status !== 'Done' && task.workstream).map((task) => task.workstream)).size;
+  const moves = live.reduce((sum, task) => sum + (task.dueChanges || 0), 0);
+  // Task aging: how long the open tasks in view have been going.
+  const aged = live.filter((task) => !task.parkedAt).map((task) => ({ task, age: data ? ageOf(task, data.today) : null })).filter((item) => item.age !== null);
+  const ageAverage = aged.length ? Math.round(aged.reduce((sum, item) => sum + item.age, 0) / aged.length) : 0;
+  const oldest = aged.reduce((max, item) => !max || item.age > max.age ? item : max, null);
+  const ageCounts = AGE_BUCKETS.map(([name, low, high, tone]) => ({ name, tone, count: aged.filter((item) => item.age >= low && item.age <= high).length }));
+  const pickable = allLive.filter(canPick);
+  const late = allLive.filter((task) => isMine(task) && task.acceptance === 'accepted' && task.status !== 'Done' && task.due && task.due < (data?.today || ''));
+  const shown = scoped.filter((task) => (!ageBand || (() => { const age = ageOf(task, data.today); const band = AGE_BUCKETS.find(([name]) => name === ageBand); return age !== null && age >= band[1] && age <= band[2]; })()) && (!status || task.status === status) && (!owner || (owner === 'unassigned' ? !task.ownerId : task.ownerId === owner)) && (!attention || (attention === 'overdue' ? task.status !== 'Done' && task.due && task.due < data.today : task.status !== 'Done' && !task.due)) && (!query.trim() || [task.title, task.department, task.workstream, task.owner, task.assignedBy, task.notes].join(' ').toLowerCase().includes(query.trim().toLowerCase())));
+  // Your own tasks are grouped by project; only views of several people offer grouping by person.
+  const byPerson = wideView && groupBy === 'person';
+  const keyOf = (task) => byPerson ? task.ownerId || 'unassigned' : task.workstream || 'No project';
+  // A shared task sits under each person working on it.
+  const keysOf = (task) => byPerson ? peopleOn(task) : [keyOf(task)];
   const groups = new Map();
-  for (const task of shown) { if (!groups.has(task.workstream)) groups.set(task.workstream, []); groups.get(task.workstream).push(task); }
-  // Active and Done each hold part of a workstream, so its count covers the whole workstream.
+  for (const task of shown) for (const key of keysOf(task)) { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(task); }
+  // Active and Done each hold part of a group, so its count covers the whole group.
   const progress = new Map();
-  for (const task of inArchive ? shown : current) { const count = progress.get(task.workstream) || { done: 0, total: 0 }; count.total++; if (task.status === 'Done') count.done++; progress.set(task.workstream, count); }
-  const filters = status || attention || query || owner;
+  for (const task of inArchive || view === 'parked' ? shown : working) for (const key of keysOf(task)) { const count = progress.get(key) || { done: 0, total: 0, overdue: 0, waiting: 0, projects: new Set(), next: '' }; count.total++; if (task.status === 'Done') count.done++; else if (task.due) { if (task.due < data.today) count.overdue++; else if (!count.next || task.due < count.next) count.next = task.due; } count.projects.add(task.workstream); if (task.status !== 'Done') count.waiting += (depsByTask.get(task.id) || []).filter((item) => !item.resolvedAt).length; progress.set(key, count); }
+  const ownerName = (id) => id === 'unassigned' ? 'Unassigned' : data.owners.find((item) => item.id === id)?.name || 'Unknown';
+  // People are listed by name, with unassigned work last.
+  const ordered = [...groups].sort(([a], [b]) => !byPerson ? 0 : a === 'unassigned' ? 1 : b === 'unassigned' ? -1 : ownerName(a).localeCompare(ownerName(b)));
+  const filters = status || attention || query || owner || project || ageBand;
+  const clearFilters = () => { setStatus(''); setAttention(''); setQuery(''); setOwner(''); setProject(''); setAgeBand(''); };
   const openFolder = (id) => { setView(id); if (id !== 'active') { setStatus(''); setAttention(''); } };
   const allDone = view === 'active' && !open.length && done.length > 0;
   const [emptyTitle, emptyText] = filters ? ['No tasks match these filters.', 'Try another search or clear the filters.']
     : inArchive ? ['Nothing archived yet.', 'Archive tasks that are no longer needed. They stay here and can be restored any time.']
+    : view === 'parked' ? ['Nothing parked.', 'Park a task that can wait with the pause button on its row. It comes back with one click.']
     : view === 'done' ? ['Nothing done yet.', 'Tasks move here when their status is set to Done.']
     : allDone ? ['All done here.', `Every ${assignee ? 'task assigned to you' : 'task'} is finished. You’ll find them under Done.`]
     : assignee ? ['Nothing assigned to you yet.', 'Tasks HR assigns to you will appear here.'] : ['A fresh start.', 'Add your first task to get this department moving.'];
   return <>
-    <header className="topbar"><div className="topbar-inner"><a className="brand-link" href="/" aria-label="fabrIQ Setup Tracker home"><Brand /></a><span className="app-name">Setup Tracker</span><div className="account-area"><span className="access-tag">{admin ? <><SlidersHorizontal size={13} /> HR admin</> : assignee ? <><UserRoundCheck size={13} /> Assignee</> : <><Eye size={13} /> Viewer</>}</span><details className="account-menu"><summary><span className="avatar">{initials(user.name)}</span><span className="account-name">{user.name}</span><ChevronDown size={14} /></summary><div className="account-dropdown"><span className="dropdown-email">{user.email}</span><button onClick={onPassword}><KeyRound size={16} />Change password</button><button onClick={onLogout}><LogOut size={16} />Sign out</button></div></details></div></div></header>
-    <main className="workspace"><section className="page-heading"><div><span className="eyebrow">The workplace, in the works</span><h1>Let’s get set up.</h1></div>{!assignee && <div className="heading-actions"><button className="button" onClick={() => exportFile('csv')} disabled={!data || Boolean(exporting)}><Download size={16} />{exporting === 'csv' ? 'Preparing…' : 'Excel CSV'}</button><button className="button" onClick={() => exportFile('pdf')} disabled={!data || Boolean(exporting)}><FileText size={16} />{exporting === 'pdf' ? 'Preparing…' : 'Download report'}</button></div>}</section>
+    <div className="app-shell">
+    <aside className="sidebar" aria-label="Workspace navigation">
+      <div className="sidebar-brand"><Brand company={user.company || 'fabriq'} /></div>
+      <span className="sidebar-label">Main</span>
+      <nav className="sidebar-nav">
+        <button className={page === 'overview' ? 'active' : ''} aria-current={page === 'overview' ? 'page' : undefined} onClick={() => setPage('overview')}><LayoutGrid size={17} />Dashboard</button>
+        <button className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => setPage('projects')}><FolderKanban size={17} />Projects & leads</button>
+        {admin && <button className={page === 'people' ? 'active' : ''} aria-current={page === 'people' ? 'page' : undefined} onClick={() => setPage('people')}><UsersRound size={17} />People directory</button>}
+      </nav>
+      <span className="sidebar-label">Tools</span>
+      <nav className="sidebar-nav">
+        {admin && <button onClick={() => setSettings('users')}><KeyRound size={17} />Access & logins</button>}
+        {admin && <button onClick={() => setSettings('activity')}><Activity size={17} />Activity history</button>}
+        <button onClick={onProfile}><UserRoundCheck size={17} />My details</button>
+        <button onClick={onPassword}><TimerReset size={17} />Password</button>
+      </nav>
+      <button className="sidebar-logout" onClick={onLogout}><LogOut size={17} />Log out</button>
+    </aside>
+    <div className="shell-main">
+    <header className="topbar"><div className="topbar-inner"><a className="brand-link mobile-only" href="/" aria-label="Task Tracker home"><Brand company={user.company || 'fabriq'} /></a><span className="app-name">Task Tracker</span><div className="topbar-search"><Search size={16} /><input type="search" placeholder="Search tasks, people or notes…" aria-label="Quick search" value={query} onChange={(event) => { setQuery(event.target.value); setPage('overview'); }} /></div><div className="account-area">{canAdd && <button className="button primary topbar-new" onClick={() => { setPage('overview'); setEditor({ task: null }); }}><Plus size={16} /><span>New task</span></button>}<span className="access-tag">{admin ? <><SlidersHorizontal size={13} /> Super Admin</> : assignee ? <><UserRoundCheck size={13} /> Assignee</> : <><Eye size={13} /> Viewer</>}</span><details className="account-menu"><summary><span className="avatar">{initials(user.name)}</span><span className="account-name">{user.name}</span><ChevronDown size={14} /></summary><div className="account-dropdown"><span className="dropdown-email">{user.email}</span><button onClick={onProfile}><UserRoundCheck size={16} />My details</button><button onClick={onPassword}><KeyRound size={16} />Change password</button><button onClick={onLogout}><LogOut size={16} />Sign out</button></div></details></div></div></header>
+    <main className="workspace"><nav className="page-tabs" aria-label="Pages"><button className={page === 'overview' ? 'active' : ''} onClick={() => setPage('overview')}>Dashboard</button><button className={page === 'projects' ? 'active' : ''} onClick={() => setPage('projects')}>Projects & leads</button>{admin && <button className={page === 'people' ? 'active' : ''} onClick={() => setPage('people')}>People directory</button>}</nav>
+      {page === 'projects' && data && <Projects page projects={projectList} user={user} admin={admin} onCreate={createProject} onLead={leadProject} onRemoveLead={removeLead} onClose={() => setPage('overview')} />}
+      {page === 'people' && admin && <People onManage={() => setSettings('users')} />}
+      <div className="overview-page" hidden={page !== 'overview'}><section className="page-heading"><div><h1>Hello, {admin ? user.name : user.name.split(' ')[0]}!</h1><p className="greeting-sub">{admin ? 'Here’s how everyone’s work is going this week.' : lens === 'team' ? 'Here’s how your team is doing this week.' : lens === 'lead' ? 'Here’s how your projects are doing this week.' : 'Here’s your week at a glance.'}</p></div>{!assignee && <div className="heading-actions"><button className="button" onClick={() => exportFile('csv')} disabled={!data || Boolean(exporting)}><Download size={16} />{exporting === 'csv' ? 'Preparing…' : 'Excel CSV'}</button><button className="button" onClick={() => exportFile('pdf')} disabled={!data || Boolean(exporting)}><FileText size={16} />{exporting === 'pdf' ? 'Preparing…' : 'Download report'}</button></div>}</section>{admin && data && (!user.phone || !(data.projects || []).length) && <section className="setup-card" aria-label="Getting started"><div><h2>Getting started</h2><p>Two quick steps before you share the link with everyone.</p></div><ol>
+          <li className={user.phone ? 'done' : ''}><CircleCheck size={18} /><span><strong>Fill in your details</strong>Your name and phone number.</span>{!user.phone && <button className="button secondary" onClick={onProfile}>My details</button>}</li>
+          <li className={(data.projects || []).length ? 'done' : ''}><CircleCheck size={18} /><span><strong>Add the projects</strong>Only you can add projects. People choose theirs from this list when they sign up.</span>{!(data.projects || []).length && <button className="button secondary" onClick={() => setPage('projects')}>Add projects</button>}</li>
+          <li><CircleCheck size={18} /><span><strong>Share the link</strong>Everyone signs up with their work email, fills in their details and gives each other tasks. This account shows it all.</span></li>
+        </ol></section>}
       {error && <div className="connection-error" role="alert"><CircleAlert size={17} /><span>{error}{data && ' Showing the last loaded tasks.'}</span><button className="button small" onClick={() => refresh().catch(() => {})}>Retry</button></div>}
       {!data ? <div className="empty-state">{!error && <><span className="spinner" /><p>Loading your tasks…</p></>}</div> : <>
-        <nav className="department-tabs" aria-label="Filter by department">{[{ id: '', name: 'All departments' }, ...data.departments.filter((item) => !assignee || data.tasks.some((task) => task.departmentId === item.id))].map((item) => { const list = item.id ? live.filter((task) => task.departmentId === item.id) : live; return <button className={`department-tab ${dept === item.id ? 'selected' : ''}`} aria-pressed={dept === item.id} key={item.id} onClick={() => { setDept(item.id); setStatus(''); setAttention(''); }}><span className={`department-dot ${deptClass(item.name)}`} /><span>{item.name}</span><span className="tab-count">{list.filter((task) => task.status === 'Done').length}/{list.length}</span></button>; })}</nav>
-        <section className="dashboard" aria-label="Progress summary"><div className="completion-card"><div className="completion-top"><span className="eyebrow">Overall progress</span><span className="tiny-muted">{dept ? data.departments.find((item) => item.id === dept)?.name : 'All departments'}</span></div><div className="completion-number">{summary.percent}<span>%</span><span className="completion-mark"><ArrowUpRight size={24} /></span></div><p>{summary.total && summary.done === summary.total ? `All ${summary.total} ${summary.total === 1 ? 'task' : 'tasks'} completed. Brilliant work!` : `${summary.done} of ${summary.total} tasks completed`}</p><div className="progress-track" role="progressbar" aria-label="Tasks completed" aria-valuenow={summary.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${summary.percent}%` }} /></div></div><div className="status-cards">{STATUSES.map((value) => { const Icon = icons[value]; const folder = value === 'Done'; const selected = folder ? view === 'done' : status === value; return <button key={value} className={`status-card ${statusClass(value)} ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => { if (folder) openFolder(selected ? 'active' : 'done'); else { setStatus(selected ? '' : value); setAttention(''); setView('active'); } }}><span className="status-card-top"><Icon size={18} /><span>{value}</span></span><strong>{summary.counts[value]}</strong><span className="status-card-hint">{selected ? folder ? 'Back to active' : 'Clear filter' : 'View tasks'}<ArrowUpRight size={13} /></span></button>; })}</div></section>
+        {assignee && (myLeadIds.size > 0 || teamIds.size > 0) && <div className="lens-switch" role="group" aria-label="Whose tasks"><button className={lens === 'mine' ? 'selected' : ''} aria-pressed={lens === 'mine'} onClick={() => chooseLens('mine')}><UserRoundCheck size={15} />My tasks</button>{teamIds.size > 0 && <button className={lens === 'team' ? 'selected' : ''} aria-pressed={lens === 'team'} onClick={() => chooseLens('team')}><UsersRound size={15} />My team</button>}{myLeadIds.size > 0 && <button className={lens === 'lead' ? 'selected' : ''} aria-pressed={lens === 'lead'} onClick={() => chooseLens('lead')}><Crown size={15} />Projects I lead</button>}</div>}<nav className="department-tabs" aria-label="Filter by department">{[{ id: '', name: 'All departments' }, ...data.departments.filter((item) => !assignee || live.some((task) => task.departmentId === item.id))].map((item) => { const list = item.id ? live.filter((task) => task.departmentId === item.id) : live; return <button className={`department-tab ${dept === item.id ? 'selected' : ''}`} aria-pressed={dept === item.id} key={item.id} onClick={() => { setDept(item.id); setStatus(''); setAttention(''); setProject((current) => current && !live.some((task) => task.workstream === current && (!item.id || task.departmentId === item.id)) ? '' : current); }}><span className={`department-dot ${deptClass(item.name)}`} /><span>{item.name}</span><span className="tab-count">{list.filter((task) => task.status === 'Done').length}/{list.length}</span></button>; })}</nav>
+        <section className="overview-row" aria-label="This week">
+          <div className="stat-tiles">
+            <div className="stat-tile"><span className="stat-icon dark"><FolderKanban size={16} /></span><strong>{activeProjects}<small>{activeProjects === 1 ? 'project' : 'projects'}</small></strong><span>In progress</span></div>
+            <div className="stat-tile"><span className="stat-icon brand"><CalendarCheck2 size={16} /></span><strong>{plannedDone}/{plannedToday.length}<small>today</small></strong><span>Planned tasks done</span></div>
+            <div className="stat-tile"><span className="stat-icon warn"><CircleAlert size={16} /></span><strong>{summary.overdue}<small>{summary.overdue === 1 ? 'task' : 'tasks'}</small></strong><span>Overdue</span></div>
+            <div className="stat-tile"><span className="stat-icon soft"><Clock3 size={16} /></span><strong>{moves}<small>{moves === 1 ? 'time' : 'times'}</small></strong><span>Due dates moved</span></div>
+          </div>
+          <div className="week-card"><div className="week-copy"><h3>Finished this week</h3><span>Tasks marked done each day</span><div className="week-total"><strong>{weekDone}</strong><small>{weekDone === 1 ? 'task' : 'tasks'} this week</small></div></div>
+            <div className="week-bars" role="img" aria-label={`Tasks finished this week: ${week.map((day) => `${day.name} ${day.done}`).join(', ')}`}>{week.map((day) => <div key={day.key} className={`week-bar ${day.future ? 'future' : ''} ${day.today ? 'today' : ''} ${!day.done && !day.future ? 'empty' : ''}`}><span className="bar-track"><span className="bar-fill" style={{ height: day.future ? '100%' : `${Math.max(14, day.done / weekMax * 100)}%` }}>{day.today && day.done > 0 && <em>{day.done}</em>}</span></span><span className="bar-label">{day.label}</span></div>)}</div>
+          </div>
+        </section>
+        <section className="aging-card" aria-label="Task aging">
+          <div className="aging-head"><span className="stat-icon dark"><Hourglass size={16} /></span><div><h3>Task aging</h3><span>How long {lens === 'mine' ? 'your' : 'the'} open tasks have been going, from their start date</span></div></div>
+          <div className="aging-main"><strong>{ageAverage}<small>{ageAverage === 1 ? 'day' : 'days'}</small></strong><span>average age · {aged.length} open</span></div>
+          <div className="aging-bands">{ageCounts.map((band) => <button key={band.name} className={`aging-band ${band.tone} ${ageBand === band.name ? 'selected' : ''}`} aria-pressed={ageBand === band.name} disabled={!band.count && ageBand !== band.name} onClick={() => { setAgeBand(ageBand === band.name ? '' : band.name); setView('active'); }}><strong>{band.count}</strong><span>{band.name}</span></button>)}</div>
+          <div className="aging-oldest">{oldest ? <><span>Oldest open task</span><button className="link-button" aria-label={`Open the oldest open task, ${oldest.task.title}`} onClick={() => openTask(oldest.task)}>{oldest.task.title}</button><em>{oldest.age} {oldest.age === 1 ? 'day' : 'days'}{lens !== 'mine' && oldest.task.owner ? ` · ${oldest.task.owner}` : ''}</em></> : <span>No open tasks</span>}</div>
+        </section>
+        <section className="dashboard" aria-label="Progress summary"><div className="completion-card"><div className="completion-top"><span className="eyebrow">Overall progress</span><span className="tiny-muted">{[dept ? data.departments.find((item) => item.id === dept)?.name : 'All departments', project].filter(Boolean).join(' · ')}</span></div><svg className="gauge" viewBox="0 0 120 66" aria-hidden="true"><path className="gauge-bg" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" /><path className="gauge-fill" d="M10 60 A50 50 0 0 1 110 60" pathLength="100" strokeDasharray={`${summary.percent} 100`} /></svg><div className="completion-number">{summary.percent}<span>%</span><span className="completion-mark"><ArrowUpRight size={24} /></span></div><p>{summary.total && summary.done === summary.total ? `All ${summary.total} ${summary.total === 1 ? 'task' : 'tasks'} completed. Brilliant work!` : `${summary.done} of ${summary.total} tasks completed`}</p><div className="progress-track" role="progressbar" aria-label="Tasks completed" aria-valuenow={summary.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${summary.percent}%` }} /></div></div><div className="status-cards">{STATUSES.map((value) => { const Icon = icons[value]; const folder = value === 'Done'; const selected = folder ? view === 'done' : status === value; return <button key={value} className={`status-card ${statusClass(value)} ${selected ? 'selected' : ''}`} aria-pressed={selected} onClick={() => { if (folder) openFolder(selected ? 'active' : 'done'); else { setStatus(selected ? '' : value); setAttention(''); setView('active'); } }}><span className="status-card-top"><Icon size={18} /><span>{value}</span></span><strong>{summary.counts[value]}</strong><span className="status-card-hint">{selected ? folder ? 'Back to active' : 'Clear filter' : 'View tasks'}<ArrowUpRight size={13} /></span></button>; })}</div></section>
         {(summary.overdue > 0 || summary.missingDue > 0) && <div className="attention-band"><CircleAlert size={16} /><span>A little attention needed</span>{summary.overdue > 0 && <button className={attention === 'overdue' ? 'active' : ''} aria-pressed={attention === 'overdue'} onClick={() => { setAttention(attention === 'overdue' ? '' : 'overdue'); setStatus(''); setView('active'); }}>{summary.overdue} overdue {summary.overdue === 1 ? 'task' : 'tasks'}<ArrowUpRight size={13} /></button>}{summary.missingDue > 0 && <button className={attention === 'missing' ? 'active' : ''} aria-pressed={attention === 'missing'} onClick={() => { setAttention(attention === 'missing' ? '' : 'missing'); setStatus(''); setView('active'); }}>{summary.missingDue} open without a due date<ArrowUpRight size={13} /></button>}</div>}
-        <section className="task-section"><div className="section-heading"><div><h2>{inArchive ? 'Archived tasks' : view === 'done' ? 'Completed tasks' : assignee ? 'Your assigned tasks' : 'Your task list'} <span>{scoped.length}</span></h2><p>{inArchive ? 'Kept for the record, out of the way. Restore a task to bring it back.' : view === 'done' ? `Finished and still counted in progress.${canUpdate ? ' Change the status to reopen a task.' : ''}` : admin ? 'Small steps. A ready workplace.' : assignee ? 'Update the status when you finish a task.' : 'Follow progress across the setup workstreams.'}</p></div>{admin && view === 'active' && <button className="button primary" onClick={() => setEditor({ task: null })}><Plus size={17} />Add task</button>}</div>
-          <div className="folder-tabs" role="group" aria-label="Task folders">{folders.map(({ id, name, Icon, tasks }) => <button key={id} className={view === id ? 'selected' : ''} aria-pressed={view === id} onClick={() => openFolder(id)}><Icon size={15} />{name}<span>{tasks.length}</span></button>)}</div><div className="task-toolbar"><div className="search-field"><Search size={17} /><input type="search" placeholder="Search tasks, people or notes…" aria-label="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} /></div>{!assignee && <select className="owner-filter" aria-label="Filter by assignee" value={owner} onChange={(event) => setOwner(event.target.value)}><option value="">Everyone</option><option value="unassigned">Unassigned</option>{data.owners.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>}<button className={`icon-button ${refreshing ? 'refreshing' : ''}`} aria-label="Refresh tasks" title="Refresh tasks" disabled={refreshing} onClick={() => refresh().catch(() => {})}><RefreshCw size={17} /></button>{admin && <button className="button small" onClick={() => setSettings('catalog')}><SlidersHorizontal size={15} /><span>Departments & people</span></button>}</div>
-          {filters && <div className="active-filters"><span>Showing {shown.length} of {scoped.length} tasks{status && ` · ${status}`}{attention && ` · ${attention === 'overdue' ? 'Overdue' : 'Missing due date'}`}</span><button onClick={() => { setStatus(''); setAttention(''); setQuery(''); setOwner(''); }}><X size={13} />Clear filters</button></div>}
-          <div className="task-groups">{[...groups].map(([name, tasks]) => <section className="workstream" key={name}><div className="workstream-heading"><h3>{name}</h3><span>{progress.get(name).done} of {progress.get(name).total} done</span><span className="heading-line" /></div><div className="task-list">{tasks.map((task) => <TaskRow key={task.id} task={task} admin={admin} canUpdate={canUpdate} today={data.today} pending={pending.has(task.id)} onStatus={(status) => changeStatus(task, status)} onOpen={() => task.archivedAt ? setDetails(task) : admin ? setEditor({ task }) : assignee ? setUpdating(task) : setDetails(task)} onArchive={() => setArchived(task, !task.archivedAt)} onDelete={() => setDeleting(task)} />)}</div></section>)}{!shown.length && <div className={`empty-state ${allDone ? 'all-done' : ''}`}>{allDone ? <PartyPopper size={30} /> : <CircleCheck size={30} />}<h3>{emptyTitle}</h3><p>{emptyText}</p>{filters ? <button className="button" onClick={() => { setStatus(''); setAttention(''); setQuery(''); setOwner(''); }}>Clear filters</button> : allDone ? <button className="button" onClick={() => openFolder('done')}><CircleCheck size={16} />View done tasks</button> : admin && view === 'active' && <button className="button primary" onClick={() => setEditor({ task: null })}><Plus size={16} />Add task</button>}</div>}</div>
+        {user.ownerId && !['lead', 'team'].includes(lens) && <MyDay picks={myPicks} candidates={pickable} today={data.today} pending={pending} onPick={pickToday} onStatus={changeStatus} onOpen={openTask} />}
+        {!['lead', 'team'].includes(lens) && <Requests incoming={incoming} outgoing={outgoing} late={late} owners={data.owners} me={user.ownerId} today={data.today} onAccept={acceptTask} onDecline={declineTask} onResend={resendTask} onWithdraw={withdrawTask} onMoveDate={setMoving} onOpen={openTask} />}
+        {!['lead', 'team'].includes(lens) && waitingOnMe.length > 0 && <section className="waiting-band" aria-label="Waiting on you"><div className="waiting-band-title"><Hourglass size={16} /><strong>{waitingOnMe.length === 1 ? 'Someone is waiting on you' : `${waitingOnMe.length} people are waiting on you`}</strong></div><ul>{waitingOnMe.map((item) => <li key={item.id}><span className="waiting-who">{item.taskOwner || item.createdBy}</span><span className="waiting-what">needs you for <strong>{item.taskTitle}</strong></span><span className="waiting-why">“{item.reason}”</span></li>)}</ul></section>}
+        <section className="task-section"><div className="section-heading"><div><h2>{inArchive ? 'Archived tasks' : view === 'done' ? 'Completed tasks' : view === 'parked' ? 'Parked for later' : lens === 'mine' ? 'Your tasks' : lens === 'lead' ? 'Projects you lead' : lens === 'team' ? 'Your team' : 'Your task list'} <span>{scoped.length}</span></h2><p>{inArchive ? 'Kept for the record, out of the way. Restore a task to bring it back.' : view === 'parked' ? 'Not important right now. They keep their status and don’t count towards progress, overdue or aging until brought back.' : view === 'done' ? `Finished and still counted in progress.${canUpdate ? ' Change the status to reopen a task.' : ''}` : admin ? 'Small steps. A ready workplace.' : lens === 'mine' ? 'Only tasks given to you. Tasks you’ve given others are under Your asks.' : lens === 'team' ? `Tasks of the people who report to you: ${data.owners.filter((item) => teamIds.has(item.id)).map((item) => item.name).join(', ')}.` : lens === 'lead' ? `Everyone’s tasks in ${projectList.filter((item) => myLeadIds.has(item.id)).map((item) => item.name).join(', ')}.` : 'Follow progress across people and projects.'}</p></div>{canAdd && view === 'active' && <button className="button primary" onClick={() => setEditor({ task: null })}><Plus size={17} />Add task</button>}</div>
+          <div className="list-controls"><div className="folder-tabs" role="group" aria-label="Task folders">{folders.map(({ id, name, Icon, tasks }) => <button key={id} className={view === id ? 'selected' : ''} aria-pressed={view === id} onClick={() => openFolder(id)}><Icon size={15} />{name}<span>{tasks.length}</span></button>)}</div>{wideView && <div className="group-switch" role="group" aria-label="Group tasks by"><button className={byPerson ? 'selected' : ''} aria-pressed={byPerson} onClick={() => setGroupBy('person')}><UsersRound size={15} />People</button><button className={!byPerson ? 'selected' : ''} aria-pressed={!byPerson} onClick={() => setGroupBy('project')}><FolderKanban size={15} />Projects</button></div>}</div><div className="task-toolbar"><div className="search-field"><Search size={17} /><input type="search" placeholder="Search tasks, people or notes…" aria-label="Search tasks" value={query} onChange={(event) => setQuery(event.target.value)} /></div>{wideView && <select className="owner-filter" aria-label="Filter by assignee" value={owner} onChange={(event) => setOwner(event.target.value)}><option value="">Everyone</option><option value="unassigned">Unassigned</option>{data.owners.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select>}<select className="owner-filter project-filter" aria-label="Filter by project" value={project} onChange={(event) => setProject(event.target.value)}><option value="">All projects</option>{projects.map((name) => <option value={name} key={name}>{name}</option>)}</select><button className={`icon-button ${refreshing ? 'refreshing' : ''}`} aria-label="Refresh tasks" title="Refresh tasks" disabled={refreshing} onClick={() => refresh().catch(() => {})}><RefreshCw size={17} /></button><button className="button small" onClick={() => setProjectsOpen(true)}><Crown size={15} /><span>{myLeadIds.size ? `Project leads · you lead ${myLeadIds.size}` : 'Project leads'}</span></button>{admin && <button className="button small" onClick={() => setSettings('catalog')}><SlidersHorizontal size={15} /><span>Departments & people</span></button>}</div>
+          {filters && <div className="active-filters"><span>Showing {shown.length} of {scoped.length} tasks{status && ` · ${status}`}{ageBand && ` · open ${ageBand}`}{project && ` · ${project}`}{attention && ` · ${attention === 'overdue' ? 'Overdue' : 'Missing due date'}`}</span><button onClick={clearFilters}><X size={13} />Clear filters</button></div>}
+          <div className={`task-groups ${byPerson ? 'by-person' : ''}`}>{ordered.map(([key, tasks]) => { const count = progress.get(key); return byPerson ? <section className="person-group" key={key}><PersonHeading name={ownerName(key)} unassigned={key === 'unassigned'} count={count} waitingOnThem={waitingOnPerson.get(key) || 0} today={data.today} planned={(data.todayPicks || []).filter((item) => item.ownerId === key).map((item) => data.tasks.find((task) => task.id === item.taskId)).filter(Boolean)} /><div className="task-list">{tasks.map((task) => <TaskRow key={task.id} timeline={admin} picked={pickedToday.has(task.id)} canPick={canPick(task)} pickPending={pending.has(`pick:${task.id}`)} onPick={(value) => pickToday(task, value)} byPerson task={task} admin={canManage(task)} canDelete={admin} canUpdate={canManage(task) || (isMine(task) && task.acceptance === 'accepted')} canMove={canMove(task)} onMove={() => setMoving(task)} today={data.today} pending={pending.has(task.id)} onStatus={(status) => changeStatus(task, status)} onOpen={() => openTask(task)} onArchive={() => setArchived(task, !task.archivedAt)} canPark={canManage(task) || isMine(task)} onPark={() => setParked(task, !task.parkedAt)} onDelete={() => setDeleting(task)} deps={depsByTask.get(task.id) || []} canEditDeps={canEditDeps(task)} onDeps={() => setWaiting(task)} />)}</div></section>
+            : <section className="workstream" key={key}><div className="workstream-heading"><h3>{key}</h3>{(leadsOf.get(key) || []).length > 0 && <span className="project-led-by"><Crown size={12} />{leadsOf.get(key).map((lead) => lead.ownerId === user.ownerId ? 'You' : lead.name).join(', ')}</span>}<span>{count.done} of {count.total} done</span><span className="heading-line" /></div><div className="task-list">{tasks.map((task) => <TaskRow key={task.id} timeline={admin} picked={pickedToday.has(task.id)} canPick={canPick(task)} pickPending={pending.has(`pick:${task.id}`)} onPick={(value) => pickToday(task, value)} task={task} admin={canManage(task)} canDelete={admin} canUpdate={canManage(task) || (isMine(task) && task.acceptance === 'accepted')} canMove={canMove(task)} onMove={() => setMoving(task)} today={data.today} pending={pending.has(task.id)} onStatus={(status) => changeStatus(task, status)} onOpen={() => openTask(task)} onArchive={() => setArchived(task, !task.archivedAt)} canPark={canManage(task) || isMine(task)} onPark={() => setParked(task, !task.parkedAt)} onDelete={() => setDeleting(task)} deps={depsByTask.get(task.id) || []} canEditDeps={canEditDeps(task)} onDeps={() => setWaiting(task)} />)}</div></section>; })}{!shown.length && <div className={`empty-state ${allDone ? 'all-done' : ''}`}>{allDone ? <PartyPopper size={30} /> : <CircleCheck size={30} />}<h3>{emptyTitle}</h3><p>{emptyText}</p>{filters ? <button className="button" onClick={clearFilters}>Clear filters</button> : allDone ? <button className="button" onClick={() => openFolder('done')}><CircleCheck size={16} />View done tasks</button> : canAdd && view === 'active' && <button className="button primary" onClick={() => setEditor({ task: null })}><Plus size={16} />Add task</button>}</div>}</div>
         </section><footer className="workspace-footer"><span><span className={`sync-dot ${error ? 'offline' : ''}`} />{error ? 'Connection needs attention' : `Shared workspace · Updated ${lastSynced?.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) || 'just now'}`}<span className="footer-refresh"> · Refreshes every minute while open</span></span>{admin && <div><button onClick={() => setSettings('users')}><UsersRound size={14} />Manage access</button><button onClick={() => setSettings('activity')}><Activity size={14} />Activity log</button></div>}</footer>
       </>}
+      </div>
     </main>
-    {editor && data && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} departments={data.departments} owners={data.owners} workstreams={[...new Set(data.tasks.map((task) => task.workstream))]} defaultDepartment={dept} onSave={save} onClose={() => setEditor(null)} onReload={async (id) => (await refresh(true)).tasks.find((task) => task.id === id)} />}
+    </div>
+    </div>
+    {editor && data && <TaskEditor key={editor.task?.id || 'new'} task={editor.task} departments={data.departments} owners={data.owners} projects={projectList.map((item) => item.name).sort((a, b) => a.localeCompare(b))} ledProjects={projectList.filter((item) => myLeadIds.has(item.id)).map((item) => item.name).sort((a, b) => a.localeCompare(b))} mode={editorMode(editor.task)} me={user.ownerId} ownerLocked={superView} defaultDepartment={dept} onSave={save} onClose={() => setEditor(null)} onReload={async (id) => (await refresh(true)).tasks.find((task) => task.id === id)} />}
     {updating && data && <UpdateTask key={updating.id} task={data.tasks.find((task) => task.id === updating.id) || updating} onSave={save} onClose={() => setUpdating(null)} onReload={async (id) => (await refresh(true)).tasks.find((task) => task.id === id)} />}
-    {details && (() => { const task = data?.tasks.find((item) => item.id === details.id) || details; return <TaskDetails task={task} onRestore={admin && task.archivedAt ? async () => { await setArchived(task, false); setDetails(null); } : undefined} onClose={() => setDetails(null)} />; })()}
+    {details && (() => { const task = data?.tasks.find((item) => item.id === details.id) || details; return <TaskDetails task={task} onRestore={canManage(task) && task.archivedAt ? async () => { await setArchived(task, false); setDetails(null); } : undefined} onClose={() => setDetails(null)}><DueHistory history={dueHistory(task.id)} /></TaskDetails>; })()}
+    {moving && data && (() => { const task = data.tasks.find((item) => item.id === moving.id) || moving; return <MoveDate task={task} history={dueHistory(task.id)} onSave={moveDate} onClose={() => setMoving(null)} />; })()}
+    {waiting && data && (() => { const task = data.tasks.find((item) => item.id === waiting.id) || waiting; return <Dependencies task={task} dependencies={depsByTask.get(task.id) || []} owners={data.owners} canEdit={canEditDeps(task)} onAdd={addDependency} onResolve={resolveDependency} onClose={() => setWaiting(null)} />; })()}
+    {projectsOpen && data && <Projects projects={projectList} user={user} admin={admin} onCreate={createProject} onLead={leadProject} onRemoveLead={removeLead} onClose={() => setProjectsOpen(false)} />}
     {deleting && <DeleteTask task={deleting} onDelete={remove} onClose={() => setDeleting(null)} />}
     {settings && data && <Settings initialTab={settings} user={user} data={data} onRefresh={() => refresh(true)} onClose={() => setSettings('')} onToast={setToast} />}
     {celebration > 0 && <div className="confetti" key={celebration} aria-hidden="true">{confetti.map((piece, index) => <span key={index} style={piece} />)}</div>}
@@ -154,11 +377,56 @@ export default function Tracker({ user, onLogout, onPassword }) {
   </>;
 }
 
-function TaskRow({ task, admin, canUpdate, today, pending, onStatus, onOpen, onArchive, onDelete }) {
+// One person's heading: their name, how far along they are, what is late, what is next and their projects.
+function PersonHeading({ name, unassigned, count, waitingOnThem, today, planned = [] }) {
+  const percent = count.total ? Math.round(count.done / count.total * 100) : 0;
+  const projects = [...count.projects].filter(Boolean);
+  return <div className="person-heading">
+    <span className={`person-avatar ${unassigned ? 'empty' : ''}`}>{unassigned ? '–' : initials(name)}</span>
+    <div className="person-name"><h3>{name}</h3><span className="person-projects" title={projects.join(', ')}>{projects.length ? <>{projects.length} {projects.length === 1 ? 'project' : 'projects'} · {projects.slice(0, 3).join(', ')}{projects.length > 3 ? ` +${projects.length - 3}` : ''}</> : 'No project'}</span></div>
+    <div className="person-stats">
+      {planned.length > 0 && <span className="person-stat today" title={`Picked for today: ${planned.map((task) => task.title).join(', ')}`}><Sun size={12} />Today · {planned.filter((task) => task.status === 'Done').length}/{planned.length}</span>}
+      {count.overdue > 0 && <span className="person-stat overdue">{count.overdue} overdue</span>}
+      {count.waiting > 0 && <span className="person-stat waiting" title="Open tasks of theirs that are waiting on someone">Waiting on others · {count.waiting}</span>}
+      {waitingOnThem > 0 && <span className="person-stat blocking" title="Other people's tasks waiting on them">{waitingOnThem} waiting on {unassigned ? 'them' : name.split(' ')[0]}</span>}
+      {count.next && <span className="person-stat">Next due {count.next === today ? 'today' : formatDate(count.next)}</span>}
+      <span className="person-stat">{count.done} of {count.total} done</span>
+    </div>
+    <div className="person-progress" role="progressbar" aria-label={`${name}: tasks completed`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${percent}%` }} /></div>
+  </div>;
+}
+
+function TaskRow({ task, byPerson, timeline = false, admin, canDelete, canUpdate, canMove, onMove, picked, canPick, pickPending, onPick, today, pending, onStatus, onOpen, onArchive, onDelete, canPark = false, onPark, deps, canEditDeps, onDeps }) {
+  const waitingOn = deps.filter((item) => !item.resolvedAt);
   const archived = Boolean(task.archivedAt);
   const editable = canUpdate && !archived;
-  const open = !archived && task.status !== 'Done';
+  const parkedNow = Boolean(task.parkedAt) && task.status !== 'Done';
+  const open = !archived && !parkedNow && task.status !== 'Done';
   const overdue = open && task.due && task.due < today;
+  const age = ageOf(task, today);
+  const ageClass = age === null ? '' : AGE_BUCKETS.find(([, low, high]) => age >= low && age <= high)[3];
+  const span = timeSpan(task, today);
   const dueSoon = open && task.due && task.due >= today && (Date.parse(task.due) - Date.parse(today)) / 86400000 <= 3;
-  return <article className={`task-row ${task.status === 'Done' ? 'is-done' : ''} ${admin ? 'with-archive' : ''}`}><div className="task-copy"><button className="task-title" onClick={onOpen}>{task.title}</button><div className="task-meta"><span className={`dept-badge ${deptClass(task.department)}`}>{task.department}</span><span className={`priority ${task.priority.toLowerCase()}`}>{task.priority === 'High' && <span>↑</span>}{task.priority} priority</span>{task.notes && <span className="notes-preview" title={task.notes}>{task.notes}</span>}</div></div><div className="task-owner" title={task.owner ? `Assigned to ${task.owner}${task.assignedBy ? ` by ${task.assignedBy}` : ''}` : 'Not assigned yet'}><span className="owner-avatar">{task.owner ? initials(task.owner) : '–'}</span><span>{task.owner || 'Unassigned'}</span></div><div className={`task-due ${overdue ? 'overdue' : dueSoon ? 'soon' : ''}`}><span>{task.due ? formatDate(task.due) : 'No due date'}</span>{archived ? <small>Archived {formatDateTime(task.archivedAt)}</small> : overdue ? <small>Overdue</small> : dueSoon ? <small>{task.due === today ? 'Due today' : 'Due soon'}</small> : task.assigned ? <small>Assigned {formatDate(task.assigned)}</small> : <small>Due date</small>}</div>{editable ? <select className={`status-select ${statusClass(task.status)}`} value={task.status} aria-label={`Status for ${task.title}`} disabled={pending} onChange={(event) => onStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select> : <span className={`status-label ${statusClass(task.status)}`}>{task.status}</span>}<div className="task-actions"><button className="icon-button" onClick={onOpen} aria-label={`${archived ? 'View' : admin ? 'Edit' : canUpdate ? 'Update' : 'View'} ${task.title}`} title={archived ? 'View details' : admin ? 'Edit task' : canUpdate ? 'Update task' : 'View details'}>{editable ? <Pencil size={15} /> : <Eye size={16} />}</button>{admin && <button className="icon-button" onClick={onArchive} disabled={pending} aria-label={`${archived ? 'Restore' : 'Archive'} ${task.title}`} title={archived ? 'Restore task' : 'Archive task'}>{archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}</button>}{admin && <button className="icon-button delete-action" onClick={onDelete} aria-label={`Delete ${task.title}`} title="Delete task"><Trash2 size={15} /></button>}</div></article>;
+  return <article className={`task-row ${task.status === 'Done' ? 'is-done' : ''} ${admin ? 'with-archive' : ''} ${timeline ? 'with-timeline' : ''}`}><div className="task-copy"><button className="task-title" onClick={onOpen}>{task.title}</button><div className="task-meta"><span className={`dept-badge ${deptClass(task.department)}`}>{task.department}</span><span className={`priority ${task.priority.toLowerCase()}`}>{task.priority === 'High' && <span>↑</span>}{task.priority} priority</span>{age !== null && age > 0 && !parkedNow && <span className={`age-pill ${ageClass}`} title={`Open for ${age} ${age === 1 ? 'day' : 'days'} since ${task.assigned ? 'it started' : 'it was added'}`}>{age}d old</span>}{task.partners?.length > 0 && <span className="shared-badge" title={`Shared: ${[task.owner, ...task.partners.map((p) => p.name)].filter(Boolean).join(', ')}`}><UsersRound size={11} />{[task.owner, ...task.partners.map((p) => p.name)].filter(Boolean).map((name) => name.split(' ')[0]).join(' & ')}</span>}{parkedNow && <span className="parked-badge" title={`Parked for later${task.parkedBy ? ` by ${task.parkedBy}` : ''}`}><CirclePause size={11} />Parked</span>}{picked && <span className="today-badge" title={`${task.owner || 'They'} picked this for today`}><Sun size={11} />Today</span>}{task.acceptance === 'pending' && task.ownerId && <span className="acceptance-badge pending" title={`${task.assignedBy || 'Someone'} gave this to ${task.owner}; waiting for them to accept`}>Awaiting {task.owner.split(' ')[0]}</span>}{task.acceptance === 'declined' && <span className="acceptance-badge declined" title={task.declineReason}>Declined by {task.owner.split(' ')[0]}</span>}{task.notes && <span className="notes-preview" title={task.notes}>{task.notes}</span>}</div></div>{byPerson ? <div className="task-project" title={`Project: ${task.workstream || 'none'}${task.assignedBy ? ` · given by ${task.assignedBy}` : ''}`}><FolderKanban size={14} /><span className={task.workstream ? '' : 'no-project'}>{task.workstream || 'No project'}</span></div> : <div className="task-owner" title={task.owner ? `Assigned to ${task.owner}${task.assignedBy ? ` by ${task.assignedBy}` : ''}` : 'Not assigned yet'}><span className="owner-avatar">{task.owner ? initials(task.owner) : '–'}</span><span>{task.owner || 'Unassigned'}</span></div>}{timeline ? <TimeSpan task={task} span={span} overdue={overdue} archived={archived} /> : <div className={`task-due ${overdue ? 'overdue' : dueSoon ? 'soon' : ''}`}><span>{task.due ? formatDue(task.due, task.dueTime) : 'No due date'}</span>{archived ? <small>Archived {formatDateTime(task.archivedAt)}</small> : overdue ? (canMove ? <button className="due-move-link" onClick={onMove}>Overdue · move date</button> : <small>Overdue</small>) : task.dueChanges > 0 ? <small title="Times the committed date has moved">Moved {task.dueChanges}×</small> : dueSoon ? <small>{task.due === today ? 'Due today' : 'Due soon'}</small> : task.assigned ? <small>Started {formatDate(task.assigned)}</small> : <small>Due date</small>}</div>}{editable ? <select className={`status-select ${statusClass(task.status)}`} title={task.status} value={task.status} aria-label={`Status for ${task.title}`} disabled={pending} onChange={(event) => onStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select> : <span className={`status-label ${statusClass(task.status)}`} title={task.status}>{task.status}</span>}<div className="task-deps">{waitingOn.length ? <button className="dependency-chip" onClick={onDeps} title={waitingOn.map((item) => `${item.waitingOn}: ${item.reason}`).join('\n')} aria-label={`Waiting on ${waitingOn.map((item) => item.waitingOn).join(', ')} for ${task.title}`}><Hourglass size={13} /><span>{waitingOn[0].waitingOn}</span>{waitingOn.length > 1 && <em>+{waitingOn.length - 1}</em>}</button> : canEditDeps && !task.archivedAt && task.status !== 'Done' ? <button className="dependency-add" onClick={onDeps} aria-label={`Add who ${task.title} is waiting on`}><Plus size={13} />Waiting on</button> : deps.length ? <button className="dependency-none" onClick={onDeps} aria-label={`Dependency history for ${task.title}`}>Resolved</button> : <span className="dependency-none">—</span>}</div><div className="task-actions">{canPark && !archived && task.status !== 'Done' && <button className={`icon-button park-action ${parkedNow ? 'on' : ''}`} onClick={onPark} disabled={pending} aria-label={parkedNow ? `Bring back ${task.title}` : `Park ${task.title} for later`} title={parkedNow ? 'Bring back to Active' : 'Park for later'}>{parkedNow ? <CirclePlay size={15} /> : <CirclePause size={15} />}</button>}{canPick && <button className={`icon-button pick-today ${picked ? 'on' : ''}`} onClick={() => onPick(!picked)} disabled={pickPending} aria-pressed={picked} aria-label={picked ? `Unpick ${task.title} for today` : `Pick ${task.title} for today`} title={picked ? 'Take off today' : 'Add to my day'}><Sun size={15} /></button>}<button className="icon-button" onClick={onOpen} aria-label={`${archived ? 'View' : admin ? 'Edit' : canUpdate ? 'Update' : 'View'} ${task.title}`} title={archived ? 'View details' : admin ? 'Edit task' : canUpdate ? 'Update task' : 'View details'}>{editable ? <Pencil size={15} /> : <Eye size={16} />}</button>{admin && <button className="icon-button" onClick={onArchive} disabled={pending} aria-label={`${archived ? 'Restore' : 'Archive'} ${task.title}`} title={archived ? 'Restore task' : 'Archive task'}>{archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}</button>}{canDelete && <button className="icon-button delete-action" onClick={onDelete} aria-label={`Delete ${task.title}`} title="Delete task"><Trash2 size={15} /></button>}</div></article>;
+}
+
+// Where a task is between its start and due date: Super Admin's view of time used.
+function timeSpan(task, today) {
+  const startDay = task.assigned || (task.createdAt || '').slice(0, 10);
+  if (!startDay || !task.due) return { startDay, percent: null };
+  const start = new Date(`${startDay}T00:00:00`).getTime();
+  const end = new Date(`${task.due}T${task.dueTime || '23:59'}:00`).getTime();
+  const now = Math.max(Date.now(), new Date(`${today}T00:00:00`).getTime());
+  const percent = end <= start ? 100 : Math.min(100, Math.max(0, Math.round((now - start) / (end - start) * 100)));
+  return { startDay, percent, days: Math.max(1, Math.round((end - start) / 86400000)) };
+}
+const shortDate = (date) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+function TimeSpan({ task, span, overdue, archived }) {
+  const done = task.status === 'Done';
+  const label = archived ? 'Archived' : done ? 'Done' : span.percent === null ? (task.due ? 'No start date' : 'No due date') : overdue ? 'Past due date' : `${span.percent}% of ${span.days} ${span.days === 1 ? 'day' : 'days'} used`;
+  return <div className={`task-span ${overdue ? 'overdue' : ''} ${done ? 'done' : ''}`} title={`Start ${shortDate(span.startDay)} · Due ${task.due ? formatDue(task.due, task.dueTime) : 'not set'}`}>
+    <span className="span-dates"><span>{shortDate(span.startDay)}</span><span aria-hidden="true">→</span><span>{task.due ? shortDate(task.due) : 'No due'}</span></span>
+    <span className="span-track" role="progressbar" aria-label={`Time used for ${task.title}`} aria-valuenow={done ? 100 : span.percent ?? 0} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${done ? 100 : span.percent ?? 0}%` }} /></span>
+    <small>{label}</small>
+  </div>;
 }

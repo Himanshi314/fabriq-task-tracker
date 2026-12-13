@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function signIn(page, email, password) {
   await page.goto('/');
-  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
@@ -48,7 +48,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await mobileInputs(page);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   const unique = testInfo.project.name.replaceAll('-', '_');
   const departmentName = `D_${unique}_`.padEnd(80, 'D');
   const ownerName = `O_${unique}_`.padEnd(80, 'O');
@@ -66,7 +66,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   expect(created.status()).toBe(201);
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
-  await fits(page, '.topbar-inner, .workspace, .department-tab, .workstream-heading, .task-row');
+  await fits(page, '.topbar-inner, .workspace, .department-tab, .person-heading, .group-switch, .task-row');
   const row = page.locator('.task-row').filter({ has: page.getByRole('button', { name: title, exact: true }) });
   for (const control of await row.locator('button, select').all()) {
     const bounds = await control.boundingBox();
@@ -81,8 +81,8 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Task', { exact: true }).fill(`UI ${unique}`);
-  await dialog.getByLabel('Workstream', { exact: true }).fill('Mobile simulation');
-  await dialog.getByLabel('Assigned date').fill('2026-09-30');
+  await dialog.getByLabel('Project', { exact: true }).fill('Mobile simulation');
+  await dialog.getByLabel('Start date').fill('2026-09-30');
   await dialog.getByLabel('Due date').fill('2026-10-15');
   await dialog.getByLabel('Notes / next step').fill('Usable in portrait and landscape.');
   const originalViewport = page.viewportSize();
@@ -130,7 +130,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   if (!await page.getByRole('button', { name: 'Sign out', exact: true }).isVisible()) await page.locator('.account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
   await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await page.getByRole('button', { name: `View ${title}`, exact: true }).click();

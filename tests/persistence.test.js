@@ -8,7 +8,8 @@ import { openDatabase, allTasks, audit, transaction } from '../server/database.j
 import { createApp } from '../server/app.js';
 import { bootstrapAdmin } from '../server/security.js';
 
-const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0 };
+// Written when HR admins created every task; the Super Admin rule itself is tested in tests/super-admin.test.js.
+const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, superAdminTasks: true };
 const initialPassword = 'Local persistence temporary password!';
 const password = 'Local persistence permanent password!';
 
@@ -20,7 +21,7 @@ test('tasks, accounts, sessions and audit history survive closing and reopening 
     db = await openDatabase(databaseConfig);
     await bootstrapAdmin(db, { name: 'Shashi', email: 'shashi@example.com', password: initialPassword });
     let app = await createApp(db, config);
-    const login = await request(app).post('/api/auth/login').send({ email: 'shashi@example.com', password: initialPassword });
+    const login = await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'shashi@example.com', password: initialPassword });
     assert.equal(login.status, 200);
     const changed = await request(app).post('/api/auth/password').set('Cookie', login.headers['set-cookie'])
       .set('X-CSRF-Token', login.body.csrfToken).send({ currentPassword: initialPassword, newPassword: password });
@@ -49,7 +50,7 @@ test('tasks, accounts, sessions and audit history survive closing and reopening 
     assert.equal(task.updatedBy, 'Shashi');
     const users = await request(app).get('/api/users').set('Cookie', cookie);
     assert.deepEqual(users.body.users.map((user) => user.email), ['shashi@example.com']);
-    const freshLogin = await request(app).post('/api/auth/login').send({ email: 'shashi@example.com', password });
+    const freshLogin = await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'shashi@example.com', password });
     assert.equal(freshLogin.status, 200);
     assert.equal(freshLogin.body.user.mustChangePassword, false);
     const log = await request(app).get('/api/audit').set('Cookie', cookie);
@@ -91,14 +92,14 @@ test('an unsupported newer database schema fails safely and can be reopened afte
   let db;
   try {
     db = await openDatabase(config);
-    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(4);
+    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(13);
     await db.close(); db = undefined;
     await assert.rejects(() => openDatabase(config), /newer app version/);
     // An operator can repair the isolated fixture after a failed initialization.
     const { PGlite } = await import('@electric-sql/pglite');
     const repair = new PGlite(config.localDbPath);
     await repair.waitReady;
-    try { await repair.query('DELETE FROM schema_migrations WHERE version=4'); }
+    try { await repair.query('DELETE FROM schema_migrations WHERE version=13'); }
     finally { await repair.close(); }
     db = await openDatabase(config);
     assert.equal((await allTasks(db)).length, 0);

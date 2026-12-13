@@ -37,17 +37,17 @@ for (const phone of phones) test(`${phone.name} keeps content clear of the scree
     await clearOfInsets(page, phone.insets);
     // Backgrounds still reach the screen edges behind the system bars.
     expect(await page.locator('.login-story').evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
-    await page.getByLabel('Email address').fill('qa@example.com');
+    await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('qa@example.com');
     await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
     expect(await page.locator('.topbar').evaluate((el) => { const box = el.getBoundingClientRect(); return [box.left, box.right, box.top]; }))
       .toEqual([0, phone.viewport.width, 0]);
     await clearOfInsets(page, phone.insets);
     await page.getByRole('button', { name: 'Add task', exact: true }).click();
     const title = `Safe area task ${phone.viewport.width}x${phone.viewport.height}`;
     await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill(title);
-    await page.getByRole('dialog').getByLabel('Workstream').fill('Installed app');
+    await page.getByRole('dialog').getByLabel('Project').fill('Installed app');
     await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
     const toast = page.getByRole('status').filter({ hasText: 'Task added.' });
     await expect(toast).toBeVisible();

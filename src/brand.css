@@ -66,3 +66,301 @@
   .joint .mtv-lockup span { font-size: 13px; }
   .joint .login-copy { padding: 70px 0 64px; }
 }
+
+/* ── Company workspaces ──────────────────────────────────────────────────────────
+   html[data-company] is set from the signed-in account (App.jsx). The tracker's own
+   colours run on --green / --green-soft, so each company swaps those for its brand, plus
+   the few surfaces that carry a fixed green. */
+html[data-company] body { font-family: Outfit, Inter, -apple-system, "Segoe UI", sans-serif; }
+html[data-company="fabriq"] {
+  --green: var(--fabriq); --green-soft: var(--fabriq-10); --brand: var(--fabriq); --brand-hover: var(--fabriq-90);
+  --brand-tint: var(--fabriq-10); --brand-wash: var(--fabriq-5); --brand-line: var(--fabriq-20); --brand-focus: #a4b1ac;
+  background: var(--fabriq-5);
+}
+html[data-company="mtv"] {
+  --green: var(--mtv); --green-soft: var(--mtv-10); --brand: var(--mtv); --brand-hover: var(--mtv-deep);
+  --brand-tint: var(--mtv-10); --brand-wash: var(--mtv-5); --brand-line: #ced6e3; --brand-focus: var(--mtv-cyan);
+  background: var(--mtv-5); color: #0b1f3f;
+}
+html[data-company="mtv"] h1, html[data-company="mtv"] h2, html[data-company="mtv"] h3 { font-family: Sora, Outfit, sans-serif; letter-spacing: -.02em; }
+
+/* Top bar: white, with a line of the company colour along the top. */
+html[data-company] .topbar { box-shadow: inset 0 4px 0 var(--brand); }
+html[data-company] .company-brand { display: flex; align-items: center; gap: 9px; padding: 0; background: transparent; border-radius: 0; }
+html[data-company] .company-brand.fabriq img { width: 104px; height: auto; display: block; }
+html[data-company] .company-brand.mtv img { width: 34px; height: 34px; object-fit: contain; display: block; }
+html[data-company] .company-brand.mtv span { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 15px; color: var(--mtv); letter-spacing: -.01em; white-space: nowrap; }
+html[data-company] .app-name { color: var(--brand); }
+
+/* Surfaces that were fixed green in the original styles. */
+html[data-company] .button.primary { background: var(--brand); border-color: var(--brand); }
+html[data-company] .button.primary:hover:not(:disabled) { background: var(--brand-hover); }
+html[data-company] .completion-card { background: var(--brand-tint); border-color: var(--brand-line); }
+html[data-company] .completion-card > p { color: var(--brand); opacity: .75; }
+html[data-company] .progress-track span { background: var(--brand); }
+
+html[data-company] .folder-tabs button.selected { color: var(--brand); border-bottom-color: var(--brand); }
+html[data-company] input:focus, html[data-company] select:focus, html[data-company] textarea:focus { border-color: var(--brand-focus); box-shadow: 0 0 0 3px var(--brand-tint); }
+html[data-company] .avatar, html[data-company] .owner-avatar { background: var(--brand-tint); color: var(--brand); }
+html[data-company] .toast { background: var(--brand); }
+html[data-company="mtv"] .modal::backdrop { background: #08256366; }
+
+
+@media (max-width: 760px) {
+  html[data-company] .company-brand.fabriq img { width: 84px; }
+  html[data-company] .company-brand.mtv span { display: none; }
+}
+
+/* Company choice on the sign-in form: two cards, the chosen one in its brand colour. */
+.joint .company-choice { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.joint .company-choice legend { font-size: 13px; font-weight: 550; color: #4a5a50; padding: 0; margin-bottom: 7px; }
+.joint .company-option { flex-direction: row; align-items: center; gap: 9px; padding: 11px 12px; border: 1.5px solid #dfe3e8; border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 600; color: #3d4752; line-height: 1.2; transition: border-color .15s, background .15s; }
+.joint .company-option { position: relative; }
+.joint .company-option input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+.joint .company-option img { width: 24px; height: 24px; object-fit: contain; flex: none; }
+.joint .company-option:hover { border-color: #b9c1ca; }
+.joint .company-option:has(input:focus-visible) { outline: 3px solid #94b8a0; outline-offset: 2px; }
+.joint .company-option.fabriq.selected { border-color: var(--fabriq); background: var(--fabriq-10); color: var(--fabriq); }
+.joint .company-option.mtv.selected { border-color: var(--mtv); background: var(--mtv-10); color: var(--mtv); }
+.joint .company-option.mtv span { font-family: Sora, Outfit, sans-serif; }
+/* Once a company is chosen, the sign-in button takes its colour. */
+.joint.chose-fabriq .login-submit { background: var(--fabriq); border-color: var(--fabriq); }
+.joint.chose-mtv .login-submit { background: var(--mtv); border-color: var(--mtv); }
+
+/* Company tag in Manage access (set by the person at sign-in, not by the admin). */
+.company-tag { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+.company-tag.fabriq { color: var(--fabriq); background: var(--fabriq-10); }
+.company-tag.mtv { color: var(--mtv); background: var(--mtv-10); }
+
+/* Remaining fixed greens from the original styles, in the company colour. */
+html[data-company] .completion-number { color: var(--brand); }
+html[data-company] .completion-mark { color: var(--brand); background: #fff; }
+html[data-company] .access-tag { color: var(--brand); background: var(--brand-wash); border-color: var(--brand-line); }
+html[data-company] .section-heading h2 > span { border-color: var(--brand-line); }
+html[data-company] .section-heading h2 > span,
+html[data-company] .folder-tabs button > span { color: var(--brand); background: var(--brand-tint); }
+html[data-company] .progress-track { background: var(--brand-line); }
+
+/* ── People view ─────────────────────────────────────────────────────────────────
+   The task list grouped person by person: a heading with their progress, what is late,
+   when the next thing is due and which projects they are on, then their tasks. */
+.list-controls { display: flex; align-items: flex-end; gap: 16px; border-bottom: 1px solid var(--border); margin: -4px 0 18px; }
+.list-controls .folder-tabs { border-bottom: 0; margin: 0; flex: 1; min-width: 0; }
+.group-switch { display: inline-flex; gap: 2px; padding: 3px; margin-bottom: 8px; background: var(--brand-wash, #f4f5f5); border: 1px solid var(--border); border-radius: 9px; flex: none; }
+.group-switch button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: #66707a; font: inherit; font-size: 12.5px; font-weight: 550; cursor: pointer; }
+.group-switch button:hover { color: var(--brand, var(--green)); }
+.group-switch button.selected { background: #fff; color: var(--brand, var(--green)); box-shadow: 0 1px 2px #0000001a; }
+
+.person-group .task-list { border-top-left-radius: 0; border-top-right-radius: 0; }
+.person-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: center; column-gap: 12px; row-gap: 10px; padding: 14px 18px 0; background: #fff; border: 1px solid #e1e6dc; border-bottom: 0; border-radius: 9px 9px 0 0; }
+.person-avatar { grid-row: 1; width: 38px; height: 38px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 650; background: var(--brand-tint, #e8ecea); color: var(--brand, var(--green)); }
+.person-avatar.empty { background: #f1f2f4; color: #9aa1a8; }
+.person-name { min-width: 0; }
+.person-name h3 { margin: 0; font-size: 16px; line-height: 1.25; }
+.person-projects { display: block; font-size: 12px; color: #77808a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.person-stats { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.person-stat { font-size: 11.5px; font-weight: 550; color: #56606a; background: #f4f5f6; border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+.person-stat.overdue { color: #b42318; background: #fdecea; }
+.person-progress { grid-column: 1 / -1; height: 3px; background: var(--brand-line, #e0e7d2); margin: 0 -18px; overflow: hidden; }
+.person-progress span { display: block; height: 100%; background: var(--brand, var(--green)); transition: width .3s; }
+
+.task-project { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--brand, var(--green)); font-size: 11.5px; font-weight: 550; }
+.task-project svg { flex: none; opacity: .7; }
+.task-project span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .list-controls { flex-direction: column; align-items: stretch; gap: 8px; }
+  .group-switch { align-self: flex-start; }
+  .person-heading { grid-template-columns: auto minmax(0, 1fr); padding: 12px 12px 0; }
+  .person-stats { grid-column: 1 / -1; justify-content: flex-start; }
+  .person-progress { margin: 0 -12px; }
+  .task-project { grid-column: 1; font-size: 10.5px; }
+}
+/* Project names are longer than people's names, so the people view gives that column more room. */
+@media (min-width: 801px) {
+  .task-groups.by-person .task-row { grid-template-columns: minmax(180px, 1fr) 160px 110px 113px 62px; }
+  .task-groups.by-person .task-row.with-archive { grid-template-columns: minmax(180px, 1fr) 160px 110px 113px 90px; }
+}
+@media (min-width: 801px) and (max-width: 1100px) {
+  .task-groups.by-person .task-row { grid-template-columns: minmax(150px, 1fr) 120px 100px 108px 58px; }
+  .task-groups.by-person .task-row.with-archive { grid-template-columns: minmax(150px, 1fr) 120px 100px 108px 90px; }
+}
+.task-meta .dept-badge, .task-meta .priority { flex: none; }
+/* On phones the two filters share a row and the settings button takes the next one. */
+@media (max-width: 520px) {
+  .task-toolbar .owner-filter { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .task-toolbar > .button { flex: 1 1 100%; justify-content: center; }
+}
+
+/* ── Waiting on (dependencies) ───────────────────────────────────────────────────
+   A column on every task row: who it is waiting on, or a quiet button to add someone. */
+@media (min-width: 1101px) {
+  .task-row { grid-template-columns: minmax(180px, 1fr) 105px 130px 110px 113px 62px; }
+  .task-row.with-archive { grid-template-columns: minmax(180px, 1fr) 105px 130px 110px 113px 90px; }
+  .task-groups.by-person .task-row { grid-template-columns: minmax(180px, 1fr) 150px 130px 110px 113px 62px; }
+  .task-groups.by-person .task-row.with-archive { grid-template-columns: minmax(180px, 1fr) 150px 130px 110px 113px 90px; }
+}
+@media (min-width: 801px) and (max-width: 1100px) {
+  .task-row, .task-groups.by-person .task-row { grid-template-columns: minmax(130px, 1fr) 95px 104px 92px 104px 56px; gap: 10px; }
+  .task-row.with-archive, .task-groups.by-person .task-row.with-archive { grid-template-columns: minmax(130px, 1fr) 95px 104px 92px 104px 84px; gap: 10px; }
+}
+@media (max-width: 800px) { .task-deps { grid-column: 1; } }
+.task-deps { min-width: 0; display: flex; }
+.dependency-chip, .dependency-add, button.dependency-none { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border-radius: 999px; padding: 4px 9px; font: inherit; font-size: 11.5px; font-weight: 550; cursor: pointer; }
+.dependency-chip { border: 1px solid #f1d7a8; background: #fdf4e3; color: #8a5a12; }
+.dependency-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dependency-chip em { font-style: normal; opacity: .75; }
+.dependency-chip:hover { border-color: #e2b766; }
+.dependency-add { border: 1px dashed #cfd5db; background: transparent; color: #7c858e; }
+/* With a mouse, the add button shows on the row being pointed at; on touch screens it is always there. */
+@media (hover: hover) {
+  .dependency-add { opacity: 0; transition: opacity .15s; }
+  .task-row:hover .dependency-add, .dependency-add:focus-visible { opacity: 1; }
+}
+.dependency-add:hover { color: var(--brand, var(--green)); border-color: var(--brand, var(--green)); }
+.dependency-none { font-size: 11.5px; color: #a3aab1; }
+button.dependency-none { border: 0; background: transparent; padding-left: 0; text-decoration: underline dotted; }
+
+.person-stat.waiting { color: #8a5a12; background: #fdf4e3; }
+.person-stat.blocking { color: #6941c6; background: #f1ecfb; }
+
+/* Assignees: what other people are waiting on them for. */
+.waiting-band { margin: 18px 0 0; padding: 14px 18px; border: 1px solid #e4dafa; background: #f8f5fe; border-radius: 10px; }
+.waiting-band-title { display: flex; align-items: center; gap: 8px; color: #5b34b4; font-size: 13.5px; }
+.waiting-band ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; }
+.waiting-band li { display: flex; flex-wrap: wrap; gap: 4px 7px; font-size: 13px; color: #3e4650; line-height: 1.4; }
+.waiting-who { font-weight: 650; color: #2c2240; }
+.waiting-why { color: #6f7781; font-style: italic; }
+
+/* The "Waiting on" dialog. */
+.dependency-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.dependency-item { display: flex; gap: 11px; align-items: flex-start; padding: 12px 14px; border: 1px solid #f1d7a8; background: #fffaf0; border-radius: 9px; }
+.dependency-item.resolved { border-color: var(--border); background: #fafbfa; }
+.dependency-icon { flex: none; margin-top: 2px; color: #b7791f; }
+.dependency-item.resolved .dependency-icon { color: #4f8a5b; }
+.dependency-copy { flex: 1; min-width: 0; }
+.dependency-copy strong { font-size: 14px; }
+.dependency-copy p { margin: 3px 0 4px; font-size: 13.5px; color: #3e4650; overflow-wrap: anywhere; }
+.dependency-copy small { font-size: 11.5px; color: #848c95; }
+.dependency-resolve { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.dependency-resolve input { flex: 1 1 200px; min-width: 0; }
+.dependency-empty, .dependency-note { margin: 0 0 6px; color: #7c858e; font-size: 13.5px; }
+.dependency-form { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.dependency-history { margin-top: 18px; }
+.dependency-history summary { cursor: pointer; font-size: 13px; font-weight: 550; color: #66707a; margin-bottom: 10px; }
+
+/* ── Projects and leads ──────────────────────────────────────────────────────────── */
+.project-note { margin: 0 0 14px; padding: 10px 12px; border-radius: 8px; background: #f4f5f6; color: #56606a; font-size: 13px; }
+.project-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 52vh; overflow: auto; }
+.project-item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 9px; background: #fff; }
+.project-item.leading { border-color: var(--brand-line, #d1d8d6); background: var(--brand-wash, #f4f5f5); }
+.project-copy { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.project-copy strong { font-size: 14px; }
+.project-copy .muted { font-size: 12px; }
+.project-leads { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+.lead-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 550; color: #7a5b10; background: #fbf3dc; }
+.lead-chip.me { color: var(--brand, var(--green)); background: var(--brand-tint, #e8ecea); }
+.lead-chip button { display: inline-flex; border: 0; background: transparent; padding: 0; margin-left: 1px; color: inherit; opacity: .6; cursor: pointer; }
+.lead-chip button:hover { opacity: 1; }
+.project-new { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.project-led-by { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 550; color: #7a5b10; background: #fbf3dc; border-radius: 999px; padding: 2px 8px; }
+
+/* ── Requests: asks to answer, your own asks, and missed commitments ─────────────── */
+.requests { display: grid; gap: 12px; margin: 18px 0 0; }
+.request-group { padding: 14px 18px; border: 1px solid var(--brand-line, #d1d8d6); background: #fff; border-radius: 10px; }
+.request-group.late { border-color: #f5c2bd; background: #fffaf9; }
+.request-group h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; color: var(--brand, var(--green)); }
+.request-group.late h3 { color: #b42318; }
+.request-group h3 span { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--brand-tint, #e8ecea); }
+.request-group.late h3 span { background: #fdecea; }
+.request-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.request-item { display: flex; gap: 12px; align-items: flex-start; padding: 11px 13px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.request-item.incoming { border-color: var(--brand-line, #d1d8d6); background: var(--brand-wash, #f4f5f5); }
+.request-item.declined { border-color: #f5c2bd; background: #fffaf9; }
+.request-copy { flex: 1; min-width: 0; }
+.request-title { border: 0; background: none; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+.request-title:hover { text-decoration: underline; }
+.request-copy small { display: block; margin-top: 2px; font-size: 12px; color: #6f7781; }
+.request-notes { margin: 6px 0 0; font-size: 13px; color: #3e4650; overflow-wrap: anywhere; }
+.request-actions { display: flex; gap: 6px; flex: none; }
+.request-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }
+.request-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 550; color: #4a535c; }
+.request-form label.wide { flex: 1 1 260px; }
+.request-form-actions { display: flex; gap: 6px; }
+.button.danger { background: #b42318; border-color: #b42318; color: #fff; }
+
+.acceptance-badge { flex: none; font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 1px 6px; }
+.acceptance-badge.pending { color: #6941c6; background: #f1ecfb; }
+.acceptance-badge.declined { color: #b42318; background: #fdecea; }
+.acceptance-note { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
+.acceptance-note.pending { color: #5b34b4; background: #f6f2fd; }
+.acceptance-note.declined { color: #b42318; background: #fdf1f0; }
+.due-move-link { border: 0; background: none; padding: 0; font: inherit; font-size: 10px; color: #b42318; text-decoration: underline; cursor: pointer; text-align: left; }
+
+.due-history { margin-top: 18px; }
+.due-history ol { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.due-history li { display: grid; gap: 2px; padding: 9px 12px; border-left: 3px solid var(--brand-line, #d1d8d6); background: #fafbfa; border-radius: 0 6px 6px 0; font-size: 13px; }
+.due-late { margin-left: 8px; font-style: normal; font-size: 11px; color: #b42318; }
+.due-why { color: #3e4650; }
+.due-history small { color: #848c95; font-size: 11.5px; }
+@media (max-width: 760px) { .request-item { flex-direction: column; } }
+
+/* ── "Dependent on others": the fifth status, set while a task waits on someone ─────── */
+.status-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.waiting.status-select, .waiting.status-label { background: #fdf3e1; color: #a2701f; }
+.status-card.waiting .status-card-top svg { color: #c9973f; }
+.status-select, .status-label { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .status-card-top { white-space: normal; } }
+@media (min-width: 361px) and (max-width: 800px) { .status-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ── Daily to-do list: My day, the sun toggle, and Today badges for managers ─────── */
+.my-day { margin: 18px 0 0; padding: 14px 18px; border: 1px solid #f0dfb8; background: linear-gradient(180deg, #fffaf0, #fff); border-radius: 10px; }
+.my-day-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.my-day-heading h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: #8a5d12; }
+.my-day-date { font-size: 11px; font-weight: 500; color: #b08a4a; }
+.my-day-count { font-size: 11px; font-weight: 600; color: #8a5d12; background: #fbecc8; padding: 2px 8px; border-radius: 999px; }
+.my-day-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.my-day-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fff; border: 1px solid #f3e6c8; border-radius: 8px; }
+.my-day-list li.is-done .my-day-title { color: #8c9685; text-decoration: line-through; }
+.my-day-sun { color: #d49a2a; flex: none; }
+.my-day-check { color: #5f9a5a; flex: none; }
+.my-day-title { flex: 1; min-width: 0; border: 0; background: none; padding: 0; text-align: left; font: inherit; font-size: 13px; font-weight: 550; color: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.my-day-title:hover { text-decoration: underline; }
+.my-day-list small { font-size: 11px; color: #8a8f86; white-space: nowrap; }
+.my-day-list small.late { color: #b42318; }
+.my-day-empty { margin: 0 0 10px; font-size: 13px; color: #7a6a4a; }
+.my-day-suggest { display: grid; gap: 8px; margin-top: 10px; }
+.my-day-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.my-day-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px dashed #e0c78f; background: #fff; border-radius: 999px; font: inherit; font-size: 12px; color: #6b5226; cursor: pointer; }
+.my-day-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-day-chip small { font-size: 10px; color: #a0896a; }
+.my-day-chip small.late { color: #b42318; }
+.my-day-chip:hover { border-style: solid; background: #fffaf0; }
+.link-button { justify-self: start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: #8a5d12; text-decoration: underline; cursor: pointer; }
+.my-day-more { margin-top: 10px; }
+.today-badge { display: inline-flex; align-items: center; gap: 3px; flex: none; font-size: 10.5px; font-weight: 600; color: #8a5d12; background: #fbecc8; border-radius: 4px; padding: 1px 6px; }
+.person-stat.today { display: inline-flex; align-items: center; gap: 4px; color: #8a5d12; background: #fbecc8; }
+.task-actions .pick-today.on { color: #d49a2a; }
+.task-actions .pick-today:hover { color: #d49a2a; }
+@media (max-width: 760px) { .my-day-list li { flex-wrap: wrap; } .my-day-list .status-select { margin-left: auto; } }
+
+/* ── Whose tasks: "My tasks" | "Projects I lead" (people who lead a project) ─────────── */
+.lens-switch { display: flex; gap: 0; margin: 0 0 16px; border-bottom: 1px solid var(--border); }
+.lens-switch button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: #6f7781; cursor: pointer; }
+.lens-switch button:hover { color: var(--brand, var(--green)); }
+.lens-switch button.selected { color: var(--brand, var(--green)); border-bottom-color: var(--brand, var(--green)); }
+
+/* Sign-up switch and the first-time profile */
+.login-switch { margin: 14px 0 0; text-align: center; font-size: 14px; color: var(--muted, #5b6470); }
+.link-button { background: none; border: 0; padding: 0; color: var(--brand, #0f5132); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.profile-card { max-width: 640px; width: 100%; }
+.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.profile-grid input[readonly] { background: #f3f4f6; color: #555; }
+.profile-projects { border: 1px solid #e3e6ea; border-radius: 10px; padding: 10px 14px; margin: 0; }
+.profile-projects legend { font-weight: 600; padding: 0 6px; }
+.profile-projects table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.profile-projects th { text-align: center; font-weight: 600; color: #5b6470; padding: 6px; white-space: nowrap; }
+.profile-projects th:first-child, .profile-projects td:first-child { text-align: left; }
+.profile-projects td { padding: 7px 6px; border-top: 1px solid #eef0f2; text-align: center; }
+.profile-projects input[type="checkbox"] { width: 18px; height: 18px; }
+@media (max-width: 560px) { .profile-grid { grid-template-columns: 1fr; } }

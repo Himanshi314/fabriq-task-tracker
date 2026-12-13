@@ -4,7 +4,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await page.goto('/');
-  await page.getByLabel('Email address').fill('hr@example.com');
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('hr@example.com');
   await page.getByLabel('Password', { exact: true }).fill('Temporary test password 2026!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Make it your password.' })).toBeVisible();
@@ -12,7 +12,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await page.getByLabel('New password', { exact: true }).fill('Permanent admin password 2026!');
   await page.getByLabel('Confirm new password').fill('Permanent admin password 2026!');
   await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/desktop-preview.png', fullPage: true });
 
@@ -24,9 +24,9 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Onboard the new office vendor');
   await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'HR' });
-  await editor.getByLabel('Workstream', { exact: true }).fill('Vendor onboarding');
+  await editor.getByLabel('Project', { exact: true }).fill('Vendor onboarding');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Shashi' });
-  await editor.getByLabel('Assigned date').fill('2026-09-30');
+  await editor.getByLabel('Start date').fill('2026-09-30');
   await editor.getByLabel('Due date').fill('2026-10-05');
   await editor.getByLabel('Notes / next step').fill('Waiting for vendor proposal');
   await editor.getByRole('button', { name: 'Save task' }).click();
@@ -40,6 +40,8 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await settings.getByRole('button', { name: 'Add person' }).click();
   await settings.getByLabel('Name', { exact: true }).fill('Vidhan');
   await settings.getByLabel('Email', { exact: true }).fill('viewer@example.com');
+  // Viewers see only their own person's tasks, so this one is Shashi.
+  await settings.getByLabel('This is', { exact: true }).selectOption({ label: 'Shashi' });
   await settings.getByLabel('Temporary password', { exact: true }).fill('Temporary viewer password 2026!');
   await settings.getByRole('button', { name: 'Create account' }).click();
   await expect(settings.getByText('Temporary login', { exact: true })).toBeVisible();
@@ -49,15 +51,16 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   const viewer = await viewerContext.newPage();
   viewer.on('pageerror', (error) => pageErrors.push(error.message));
   await viewer.goto('http://127.0.0.1:3002');
-  await viewer.getByLabel('Email address').fill('viewer@example.com');
+  await viewer.getByRole('radio', { name: 'fabrIQ' }).check(); await viewer.getByLabel('Work email').fill('viewer@example.com');
   await viewer.getByLabel('Password', { exact: true }).fill('Temporary viewer password 2026!');
   await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();
   await viewer.getByLabel('Temporary password').fill('Temporary viewer password 2026!');
   await viewer.getByLabel('New password', { exact: true }).fill('Permanent viewer password 2026!');
   await viewer.getByLabel('Confirm new password').fill('Permanent viewer password 2026!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
-  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  // Linked to a person, a viewer can give someone a task like anyone else, but has none of HR's tools.
+  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Manage access' })).toHaveCount(0);
   await expect(viewer.getByLabel('Status for Onboard the new office vendor')).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: 'Onboard the new office vendor', exact: true })).toBeVisible();
@@ -67,11 +70,14 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await viewer.getByRole('button', { name: 'View Onboard the new office vendor', exact: true }).click();
   await expect(viewer.getByRole('dialog').getByText('Waiting for vendor proposal', { exact: true })).toBeVisible();
   await viewer.getByRole('button', { name: 'Close dialog' }).click();
-  const csvDownload = viewer.waitForEvent('download');
-  await viewer.getByRole('button', { name: 'Excel CSV', exact: true }).click();
+  // Reports hold every task, so only HR downloads them.
+  for (const name of ['Excel CSV', 'Download report']) await expect(viewer.getByRole('button', { name, exact: true })).toHaveCount(0);
+  expect((await viewer.request.get('/api/reports/csv')).status()).toBe(403);
+  const csvDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Excel CSV', exact: true }).click();
   expect((await csvDownload).suggestedFilename()).toMatch(/\.csv$/);
-  const pdfDownload = viewer.waitForEvent('download');
-  await viewer.getByRole('button', { name: 'Download report', exact: true }).click();
+  const pdfDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download report', exact: true }).click();
   expect((await pdfDownload).suggestedFilename()).toMatch(/\.pdf$/);
 
   await page.getByRole('button', { name: 'Edit Onboard the new office vendor', exact: true }).click();

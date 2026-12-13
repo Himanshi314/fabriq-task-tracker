@@ -5,25 +5,35 @@ import { STATUSES, PRIORITIES, statusClass } from '../../shared/constants.js';
 
 const writable = ['title', 'departmentId', 'workstream', 'status', 'priority', 'ownerId', 'assigned', 'due', 'notes'];
 function formFrom(task, departments, defaultDepartment) {
-  return task ? Object.fromEntries(writable.map((key) => [key, task[key]])) : { title: '', departmentId: defaultDepartment || departments[0]?.id || '', workstream: '', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '' };
+  return task ? { ...Object.fromEntries(writable.map((key) => [key, task[key]])), partners: (task.partners || []).map((p) => p.ownerId) } : { title: '', departmentId: defaultDepartment || departments[0]?.id || '', workstream: '', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '', partners: [] };
 }
 export const formatDate = (date) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
 export const formatDateTime = (value) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 // Who the task is for and who handed it to them; tasks from before this was recorded have no assigner.
-const Assignment = ({ task }) => <><div className="detail-item"><UserRound size={16} /><span>Assigned to: {task.owner || 'Unassigned'}</span></div>{task.owner && <div className="detail-item"><UserRoundPen size={16} /><span>Assigned by: {task.assignedBy || 'Not recorded'}</span></div>}</>;
+const Assignment = ({ task }) => <><div className="detail-item"><UserRound size={16} /><span>Assigned to: {task.owner || 'Unassigned'}{task.partners?.length ? `, working with ${task.partners.map((p) => p.name).join(', ')}` : ''}</span></div>{task.owner && <div className="detail-item"><UserRoundPen size={16} /><span>Assigned by: {task.assignedBy || 'Not recorded'}</span></div>}</>;
 
-export default function TaskEditor({ task, departments, owners, workstreams, defaultDepartment, onSave, onClose, onReload }) {
-  const [form, setForm] = useState(() => formFrom(task, departments, defaultDepartment));
+// mode: 'full' (HR admin), 'lead' (editing a task in a project you lead), 'ask' (editing an ask you sent),
+// 'new' (anyone else adding a task: an ask, or a full task when it's in a project they lead).
+const askKeys = ['title', 'departmentId', 'workstream', 'priority', 'ownerId', 'due', 'notes', 'partners'];
+export default function TaskEditor({ task, departments, owners, projects = [], ledProjects = [], mode = 'full', me = '', ownerLocked = false, defaultDepartment, onSave, onClose, onReload }) {
+  const [form, setForm] = useState(() => ({ ...formFrom(task, departments, defaultDepartment), ...(!task && mode === 'lead' && ledProjects.length === 1 ? { workstream: ledProjects[0] } : {}) }));
   const [version, setVersion] = useState(task?.version);
+  const [dueReason, setDueReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
   const change = (event) => setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }));
+  // HR, and leads inside their own projects, run the whole task; everyone else is asking someone.
+  const managing = mode === 'full' || mode === 'lead' || (mode === 'new' && ledProjects.includes(form.workstream));
+  const committedMove = Boolean(task && managing && task.acceptance === 'accepted' && task.due && form.due !== task.due && form.ownerId === task.ownerId);
+  const forOther = form.ownerId && form.ownerId !== me && (!task || form.ownerId !== task.ownerId);
   async function submit(event) {
     event.preventDefault();
-    if (form.assigned && form.due && form.due < form.assigned) { setError('Due date cannot be before the assigned date.'); return; }
+    if (form.assigned && form.due && form.due < form.assigned) { setError('Due date cannot be before the start date.'); return; }
     setBusy(true); setError('');
-    try { await onSave(task?.id, { ...form, ...(task ? { version } : {}) }); onClose(); }
+    const body = managing ? { ...form, ...(committedMove ? { dueReason: dueReason.trim() } : {}) }
+      : task ? Object.fromEntries(askKeys.map((key) => [key, form[key]])) : { ...form, status: 'Not started', assigned: '' };
+    try { await onSave(task?.id, { ...body, partners: form.partners.filter((id) => id !== form.ownerId), ...(task ? { version } : {}) }); onClose(); }
     catch (error) { setError(error.message); if (error.status === 409) setConflict(true); }
     finally { setBusy(false); }
   }
@@ -31,32 +41,41 @@ export default function TaskEditor({ task, departments, owners, workstreams, def
     setBusy(true);
     try {
       const latest = await onReload(task.id);
-      if (!latest) { setError('This task was deleted. Close this window to continue.'); return; }
+      if (!latest) { setError('This task is no longer available. Close this window to continue.'); return; }
       setForm(formFrom(latest)); setVersion(latest.version); setConflict(false); setError('');
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  return <Modal wide title={task ? 'Edit task' : 'Add a task'} subtitle={task ? 'Keep the details and next step up to date.' : 'Say who it’s assigned to and what happens next.'} onClose={onClose} busy={busy}>
+  const projectChoices = mode === 'lead' ? [...new Set([...(task?.workstream ? [task.workstream] : []), ...ledProjects])] : projects;
+  const title = task ? (managing ? 'Edit task' : 'Edit your ask') : managing ? 'Add a task' : 'Give someone a task';
+  const subtitle = managing ? (task ? 'Keep the details and next step up to date.' : 'Say who it’s for and what happens next.') : 'They’ll accept it with a date they can commit to, or tell you why they can’t.';
+  return <Modal wide title={title} subtitle={subtitle} onClose={onClose} busy={busy}>
     <form className="task-form" onSubmit={submit}>
       <label className="full">Task<input name="title" value={form.title} onChange={change} placeholder="What needs to get done?" maxLength={200} required autoFocus /></label>
       <label>Department<select name="departmentId" aria-label="Department" value={form.departmentId} onChange={change} required>{departments.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-      <label>Workstream<input name="workstream" aria-label="Workstream" value={form.workstream} onChange={change} list="workstreams" placeholder="e.g. Pantry & Meals" maxLength={80} required /><datalist id="workstreams">{workstreams.map((value) => <option value={value} key={value} />)}</datalist></label>
-      <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select>{task?.status === 'Done' && form.status !== 'Done' && <small>Saving reopens it and moves it back to Active.</small>}</label>
+      {mode === 'full'
+        ? <label>Project<input name="workstream" aria-label="Project" value={form.workstream} onChange={change} list="workstreams" placeholder="No project" maxLength={80} /><datalist id="workstreams">{projects.map((value) => <option value={value} key={value} />)}</datalist></label>
+        : <label>Project<select name="workstream" aria-label="Project" value={form.workstream} onChange={change} required={mode === 'lead'}>{mode === 'lead' ? <option value="" disabled>Choose a project you lead</option> : <option value="">No project</option>}{projectChoices.map((value) => <option value={value} key={value}>{value}{ledProjects.includes(value) && mode !== 'lead' ? ' (you lead)' : ''}</option>)}</select></label>}
+      {managing && <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select>{task?.status === 'Done' && form.status !== 'Done' && <small>Saving reopens it and moves it back to Active.</small>}</label>}
       <label>Priority<select name="priority" aria-label="Priority" value={form.priority} onChange={change}>{PRIORITIES.map((value) => <option key={value}>{value}</option>)}</select></label>
-      <label className="full">Assigned to<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change}><option value="">Unassigned</option>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{form.ownerId && <small>{task && form.ownerId === task.ownerId ? task.assignedBy ? `Assigned by ${task.assignedBy}` : 'Who assigned this wasn’t recorded.' : 'You’ll be recorded as the person who assigned it.'}</small>}</label>
-      <label>Assigned date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>
-      <label>Due date<input name="due" type="date" value={form.due} min={form.assigned || undefined} onChange={change} /></label>
-      <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What’s the latest? What happens next?" /></label>
+      <label className="full">{managing ? 'Assigned to' : 'Who should do this?'}<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change} required={!managing} disabled={ownerLocked}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Choose a person</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select>{forOther ? <small>They’ll be asked to accept it and commit to a date. You’ll be recorded as the person who gave it.</small> : form.ownerId && task && form.ownerId === task.ownerId ? <small>{task.assignedBy ? `Given by ${task.assignedBy}` : 'Who gave this wasn’t recorded.'}</small> : null}</label>
+      {form.ownerId && <fieldset className="partner-picker full" disabled={ownerLocked}><legend>Working on it together with <span className="muted">(optional)</span></legend><div>{owners.filter((item) => item.id !== form.ownerId).map((item) => { const on = form.partners.includes(item.id); return <label key={item.id} className={`partner-chip ${on ? 'on' : ''}`}><input type="checkbox" checked={on} onChange={() => setForm((previous) => ({ ...previous, partners: on ? previous.partners.filter((id) => id !== item.id) : [...previous.partners, item.id] }))} />{item.id === me ? `${item.name} (me)` : item.name}</label>; })}</div><small>Everyone ticked sees this task on their own dashboard and can update it.</small></fieldset>}
+      {managing && <label>Start date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>}
+      <label>{managing ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} onChange={change} /></label>
+      {committedMove && <label className="full">Why is the committed date moving?<input name="dueReason" aria-label="Why is the committed date moving?" value={dueReason} onChange={(event) => setDueReason(event.target.value)} required minLength={3} maxLength={500} placeholder="e.g. Client moved the review" /><small>{task.owner} committed to {formatDate(task.due)}. The change is counted and kept in the task’s history.</small></label>}
+      <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder={managing ? 'What’s the latest? What happens next?' : 'Anything they need to know?'} /></label>
       {error && <div className="form-error full" role="alert">{error}{conflict && <button className="button small" type="button" disabled={busy} onClick={reload}>Load latest task</button>}</div>}
-      <div className="form-actions full"><span className="muted">Changes are shared with everyone.</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : 'Save task'}</button></div>
+      <div className="form-actions full"><span className="muted">{managing ? 'Changes are shared with everyone.' : forOther ? 'They’ll see it under Requests for you.' : 'Changes are shared with everyone.'}</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : !managing && !task && forOther ? 'Send' : 'Save task'}</button></div>
     </form>
   </Modal>;
 }
 
-export function TaskDetails({ task, onRestore, onClose }) {
-  return <Modal title={task.title} subtitle={`${task.department} · ${task.workstream}`} wide onClose={onClose}>
-    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{task.status}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><Assignment task={task} /><div className="detail-item"><CalendarDays size={16} /><span>Assigned on: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}</span></div></div>
-    <section className="detail-notes"><span className="eyebrow">Notes / next step</span><p>{task.notes || 'No notes added yet.'}</p></section>{task.archivedAt && <div className="archived-note"><Archive size={16} /><span>Archived {formatDateTime(task.archivedAt)}{task.archivedBy && ` by ${task.archivedBy}`}. It is hidden from the active list, progress and reports{onRestore ? ' until you restore it.' : '.'}</span>{onRestore && <button className="button small" onClick={onRestore}>Restore task</button>}</div>}<p className="muted detail-footer">Updated by {task.updatedBy} · {new Date(task.updatedAt).toLocaleString('en-IN')}</p>
+export function TaskDetails({ task, onRestore, onClose, children }) {
+  return <Modal title={task.title} subtitle={`${task.department}${task.workstream ? ` · ${task.workstream}` : ''}`} wide onClose={onClose}>
+    {task.acceptance === 'pending' && task.owner && <p className="acceptance-note pending">Waiting for {task.owner} to accept{task.assignedBy ? ` (given by ${task.assignedBy})` : ''}.</p>}
+    {task.acceptance === 'declined' && <p className="acceptance-note declined">{task.owner} declined{task.declineReason ? `: “${task.declineReason}”` : '.'}</p>}
+    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{task.status}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><Assignment task={task} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}{task.dueTime && `, ${task.dueTime}`}{task.dueChanges > 0 && ` · moved ${task.dueChanges}×`}</span></div></div>
+    <section className="detail-notes"><span className="eyebrow">Notes / next step</span><p>{task.notes || 'No notes added yet.'}</p></section>{task.archivedAt && <div className="archived-note"><Archive size={16} /><span>Archived {formatDateTime(task.archivedAt)}{task.archivedBy && ` by ${task.archivedBy}`}. It is hidden from the active list, progress and reports{onRestore ? ' until you restore it.' : '.'}</span>{onRestore && <button className="button small" onClick={onRestore}>Restore task</button>}</div>}{children}<p className="muted detail-footer">Updated by {task.updatedBy} · {new Date(task.updatedAt).toLocaleString('en-IN')}</p>
   </Modal>;
 }
 
@@ -84,8 +103,8 @@ export function UpdateTask({ task, onSave, onClose, onReload }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  return <Modal wide title={current.title} subtitle={`${current.department} · ${current.workstream}`} onClose={onClose} busy={busy}>
-    <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><Assignment task={current} /><div className="detail-item"><CalendarDays size={16} /><span>Assigned on: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
+  return <Modal wide title={current.title} subtitle={`${current.department}${current.workstream ? ` · ${current.workstream}` : ''}`} onClose={onClose} busy={busy}>
+    <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><Assignment task={current} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
     <form className="task-form update-task-form" onSubmit={submit}>
       <label className="full">Status<select name="status" aria-label="Status" value={form.status} onChange={change} autoFocus>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select></label>
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything HR should know?" /></label>

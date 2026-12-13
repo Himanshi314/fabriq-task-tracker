@@ -4,10 +4,10 @@ const origin = 'https://127.0.0.1:3003';
 test.use({ baseURL: origin, ignoreHTTPSErrors: true });
 async function signIn(page, viewer = false) {
   await page.goto('/');
-  await page.getByLabel('Email address').fill(viewer ? 'qa.viewer@example.com' : 'qa@example.com');
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(viewer ? 'qa.viewer@example.com' : 'qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill(viewer ? 'QA viewer password 2026!' : 'QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
 }
 
 test('HTTPS admin sign-in, Secure sessions, task editing and exports work under production CSP', async ({ page, context }) => {
@@ -24,7 +24,7 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
   expect(tracker.headers()['strict-transport-security']).toContain('max-age=');
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('HTTPS production browser task');
-  await page.getByRole('dialog').getByLabel('Workstream').fill('HTTPS production');
+  await page.getByRole('dialog').getByLabel('Project').fill('HTTPS production');
   await page.getByRole('dialog').getByLabel('Notes / next step').fill('Verified with HTTPS and production headers');
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -47,9 +47,9 @@ test('HTTPS viewers stay read-only and production rejects writes from another or
   await signIn(page, true);
   await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Manage access' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'View Attendance management', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  // Not linked to a person: no tasks of their own, nobody else's, and no reports.
+  await expect(page.getByRole('button', { name: 'View Attendance management', exact: true })).toHaveCount(0);
+  expect((await page.request.get('/api/reports/csv')).status()).toBe(403);
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
   const forbidden = await page.request.post('/api/tasks', { headers: { Origin: origin, 'X-CSRF-Token': csrfToken }, data: {} });
   expect(forbidden.status()).toBe(403);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, setCsrfToken } from './api.js';
 import { Login, PasswordForm } from './components/Auth.jsx';
 import Tracker from './components/Tracker.jsx';
+import Profile from './components/Profile.jsx';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -9,6 +10,7 @@ export default function App() {
   const [bootError, setBootError] = useState('');
   const [notice, setNotice] = useState('');
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   useEffect(() => {
     let alive = true;
     api('/auth/me', { auth: false }).then((session) => {
@@ -18,9 +20,13 @@ export default function App() {
     window.addEventListener('session-expired', expired);
     return () => { alive = false; window.removeEventListener('session-expired', expired); };
   }, []);
+  // Everyone but the Super Admin fills their profile once, after their first sign-in.
+  const needsProfile = Boolean(user) && user.role !== 'admin' && user.profileDone === false;
   // Phones scroll down to reach the sign-in form; open each new screen at its top instead of mid-page.
-  const screen = loading || bootError ? 'boot' : !user ? 'login' : user.mustChangePassword ? 'password' : 'tracker';
+  const screen = loading || bootError ? 'boot' : !user ? 'login' : user.mustChangePassword ? 'password' : needsProfile ? 'profile' : 'tracker';
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
+  // The workspace takes the signed-in person's company brand (src/brand.css); sign-in stays joint.
+  useEffect(() => { if (user?.company) document.documentElement.dataset.company = user.company; else delete document.documentElement.dataset.company; }, [user?.company]);
   async function logout() {
     try { await api('/auth/logout', { method: 'POST', body: {} }); }
     catch (error) { if (error.status !== 401) { window.alert(error.message); return; } }
@@ -30,5 +36,7 @@ export default function App() {
   if (bootError) return <div className="boot-screen"><h1>Couldn’t connect.</h1><p role="alert">{bootError}</p><button className="button primary" onClick={() => window.location.reload()}>Try again</button></div>;
   if (!user) return <Login notice={notice} onLogin={setUser} />;
   if (user.mustChangePassword) return <PasswordForm user={user} onChanged={setUser} onLogout={logout} />;
-  return <><Tracker user={user} onLogout={logout} onPassword={() => setPasswordOpen(true)} />{passwordOpen && <PasswordForm user={user} onChanged={(next) => { setUser(next); setPasswordOpen(false); }} onCancel={() => setPasswordOpen(false)} />}</>;
+  if (needsProfile) return <Profile user={user} onSaved={setUser} onLogout={logout} />;
+  // Saving the profile remounts the tracker so it loads with the new projects and manager.
+  return <><Tracker key={user.profileVersion || 0} user={user} onLogout={logout} onPassword={() => setPasswordOpen(true)} onProfile={() => setProfileOpen(true)} />{profileOpen && <Profile user={user} onSaved={(next) => { setUser({ ...next, profileVersion: (user.profileVersion || 0) + 1 }); setProfileOpen(false); }} onCancel={() => setProfileOpen(false)} />}{passwordOpen && <PasswordForm user={user} onChanged={(next) => { setUser(next); setPasswordOpen(false); }} onCancel={() => setPasswordOpen(false)} />}</>;
 }

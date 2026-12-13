@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { STATUSES, PRIORITIES, ROLES } from '../shared/constants.js';
+import { STATUSES, PRIORITIES, ROLES, COMPANIES } from '../shared/constants.js';
 
 const name = z.string().trim().min(1).max(80);
 const date = z.string().refine((value) => {
@@ -12,23 +12,46 @@ export const versionSchema = z.number().int().positive().max(Number.MAX_SAFE_INT
 export const taskSchema = z.object({
   title: z.string().trim().min(1, 'Task title is required.').max(200),
   departmentId: z.uuid(),
-  workstream: name,
+  // The project; optional, since a quick ask doesn't always belong to one.
+  workstream: z.string().trim().max(80),
   status: z.enum(STATUSES),
   priority: z.enum(PRIORITIES),
   ownerId: z.union([z.uuid(), z.literal('')]),
   assigned: date,
   due: date,
   notes: z.string().max(10000),
+  // Others who work on the task together with the person it's given to.
+  partners: z.array(z.uuid()).max(10).default([]),
 }).strict();
-export const patchTaskSchema = taskSchema.partial().extend({ version: versionSchema }).strict();
+const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a valid time.')]);
+export const patchTaskSchema = taskSchema.partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
+// Whoever asked can still change their ask until it's accepted, or anytime on a task they gave themselves.
+export const requesterPatchSchema = taskSchema.pick({ title: true, departmentId: true, workstream: true, priority: true, ownerId: true, due: true, notes: true, partners: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
+export const acceptSchema = z.object({ due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date you’ll finish by.'), dueTime: time.default(''), version: versionSchema }).strict();
+export const todayPickSchema = z.object({ picked: z.boolean() }).strict();
+export const declineSchema = z.object({ reason: z.string().trim().min(3, 'Say why you can’t take this on.').max(500), version: versionSchema }).strict();
+export const dueChangeSchema = z.object({ due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the new date.'), dueTime: time.default(''), reason: z.string().trim().min(3, 'Say why the date is moving.').max(500), version: versionSchema }).strict();
 // Assignees can only report progress on their own tasks.
-export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true }).partial().extend({ version: versionSchema }).strict();
-export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128) }).strict();
+export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true, partners: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
+export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128), company: z.enum(COMPANIES, { error: 'Choose your company.' }) }).strict();
 export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
+export const signupSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: passwordSchema, company: z.enum(COMPANIES, { error: 'Choose your company.' }) }).strict();
+const projectIds = z.array(z.uuid()).max(100).default([]);
+export const profileSchema = z.object({
+  name,
+  phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number.'),
+  company: z.enum(COMPANIES, { error: 'Choose your company.' }),
+  managerEmail: z.union([z.email('Enter your manager’s work email.').trim().toLowerCase().max(254), z.literal('')]),
+  working: projectIds, leading: projectIds,
+}).strict();
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema }).strict();
+// "Waiting on" someone: the person and why. Resolving can say what happened.
+export const dependencySchema = z.object({ ownerId: z.uuid('Choose the person you are waiting on.'), reason: z.string().trim().min(3, 'Say what you are waiting for.').max(500) }).strict();
+export const resolveDependencySchema = z.object({ note: z.string().trim().max(500).default('') }).strict();
+export const projectSchema = z.object({ name }).strict();
 export const catalogSchema = z.object({ name }).strict();
-export const createUserSchema = z.object({ name, email: z.email().trim().toLowerCase().max(254), role: z.enum(ROLES), ownerId: z.uuid().optional(), password: passwordSchema }).strict();
-export const patchUserSchema = z.object({ name: name.optional(), role: z.enum(ROLES).optional(), ownerId: z.uuid().optional(), active: z.boolean().optional() }).strict().refine((value) => Object.keys(value).length > 0, 'Provide a change.');
+export const createUserSchema = z.object({ name, email: z.email().trim().toLowerCase().max(254), role: z.enum(ROLES), ownerId: z.union([z.uuid(), z.literal('')]).optional(), password: passwordSchema }).strict();
+export const patchUserSchema = z.object({ name: name.optional(), role: z.enum(ROLES).optional(), ownerId: z.union([z.uuid(), z.literal('')]).optional(), active: z.boolean().optional() }).strict().refine((value) => Object.keys(value).length > 0, 'Provide a change.');
 
 export function validateDates(task) {
   if (task.assigned && task.due && task.due < task.assigned) {

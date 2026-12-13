@@ -11,7 +11,8 @@ import { openTestDatabase } from './helpers.js';
 const initialPassword = 'Temporary admin password 2026!';
 const adminPassword = 'My new admin password 2026!';
 const viewerPassword = 'Viewer test password 2026!';
-const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0 };
+// Written when HR admins created every task; the Super Admin rule itself is tested in tests/super-admin.test.js.
+const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, superAdminTasks: true };
 let db, app, admin, viewer, adminCsrf, viewerCsrf, departments, owner;
 const write = (agent, method, path, token, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', token).send(body);
 
@@ -21,7 +22,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     await bootstrapAdmin(db, { name: 'HR Admin', email: 'hr@example.com', password: initialPassword });
     app = await createApp(db, config);
     admin = request.agent(app);
-    const login = await admin.post('/api/auth/login').send({ email: 'hr@example.com', password: initialPassword });
+    const login = await admin.post('/api/auth/login').send({ company: 'fabriq', email: 'hr@example.com', password: initialPassword });
     assert.equal(login.status, 200);
     assert.equal(login.body.user.mustChangePassword, true);
     assert.equal((await admin.get('/api/tracker')).status, 403);
@@ -32,7 +33,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,must_change_password,created_at,updated_at)
       VALUES (?,?,?,?,'viewer',0,?,?)`).run(id, 'Viewer', 'viewer@example.com', await hashPassword(viewerPassword), now(), now());
     viewer = request.agent(app);
-    const viewLogin = await viewer.post('/api/auth/login').send({ email: 'viewer@example.com', password: viewerPassword });
+    const viewLogin = await viewer.post('/api/auth/login').send({ company: 'fabriq', email: 'viewer@example.com', password: viewerPassword });
     assert.equal(viewLogin.status, 200);
     viewerCsrf = viewLogin.body.csrfToken;
     const tracker = (await admin.get('/api/tracker')).body;
@@ -42,7 +43,9 @@ describe('Shared task tracker API', { concurrency: false }, () => {
   after(async () => { await db?.close(); });
 
   test('preserves all 11 reference tasks, departments and original statuses', async () => {
-    const response = await viewer.get('/api/tracker');
+    // A viewer who isn't linked to a person has no tasks of their own, so sees none.
+    assert.deepEqual((await viewer.get('/api/tracker')).body.tasks, []);
+    const response = await admin.get('/api/tracker');
     assert.equal(response.status, 200);
     assert.equal(response.body.tasks.length, 11);
     assert.equal(response.body.tasks.filter((task) => task.status === 'Done').length, 1);
@@ -67,7 +70,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
   });
 
   test('uses HttpOnly session cookies, hashed passwords and hashed session tokens', async () => {
-    const response = await request(app).post('/api/auth/login').send({ email: 'HR@EXAMPLE.COM', password: adminPassword });
+    const response = await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'HR@EXAMPLE.COM', password: adminPassword });
     assert.equal(response.status, 200);
     assert.match(response.headers['set-cookie'][0], /HttpOnly/);
     assert.match(response.headers['set-cookie'][0], /SameSite=Lax/);
@@ -82,7 +85,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
   test('rejects cross-site writes, missing CSRF verification and invalid login credentials', async () => {
     assert.equal((await admin.patch('/api/tasks/t01').send({ version: 1, status: 'Blocked' })).status, 403);
     assert.equal((await admin.patch('/api/tasks/t01').set('Origin', 'https://attacker.example').set('X-CSRF-Token', adminCsrf).send({ version: 1, status: 'Blocked' })).status, 403);
-    assert.equal((await request(app).post('/api/auth/login').send({ email: 'hr@example.com', password: 'incorrect' })).status, 401);
+    assert.equal((await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'hr@example.com', password: 'incorrect' })).status, 401);
     assert.equal((await request(app).post('/api/auth/login').set('Content-Type', 'text/plain').send('hello')).status, 415);
     assert.equal((await request(app).post('/api/auth/login').set('Content-Type', 'application/json').send('{broken')).status, 400);
   });
@@ -93,13 +96,13 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal(created.status, 201);
     const task = created.body.task;
     assert.equal(task.version, 1);
-    assert.equal((await viewer.get('/api/tracker')).body.tasks.find((item) => item.id === task.id).notes, draft.notes);
+    assert.equal((await admin.get('/api/tracker')).body.tasks.find((item) => item.id === task.id).notes, draft.notes);
     const changed = await write(admin, 'patch', `/api/tasks/${task.id}`, adminCsrf, { version: 1, status: 'In progress' });
     assert.equal(changed.status, 200);
     assert.equal(changed.body.task.version, 2);
     assert.equal((await write(admin, 'patch', `/api/tasks/${task.id}`, adminCsrf, { version: 1, notes: 'Stale notes' })).status, 409);
     assert.equal((await write(admin, 'delete', `/api/tasks/${task.id}`, adminCsrf, { version: 1 })).status, 409);
-    const current = (await viewer.get('/api/tracker')).body.tasks.find((item) => item.id === task.id);
+    const current = (await admin.get('/api/tracker')).body.tasks.find((item) => item.id === task.id);
     assert.equal(current.notes, draft.notes);
     assert.equal(current.status, 'In progress');
     const concurrent = await Promise.all([
@@ -108,7 +111,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     ]);
     assert.deepEqual(concurrent.map((response) => response.status).sort(), [200, 409]);
     assert.equal((await write(admin, 'delete', `/api/tasks/${task.id}`, adminCsrf, { version: 3 })).status, 204);
-    assert.ok(!(await viewer.get('/api/tracker')).body.tasks.some((item) => item.id === task.id));
+    assert.ok(!(await admin.get('/api/tracker')).body.tasks.some((item) => item.id === task.id));
     const log = (await admin.get('/api/audit')).body.entries.filter((entry) => entry.entityName === draft.title);
     assert.deepEqual(log.map((entry) => entry.action), ['deleted', 'updated', 'updated', 'created']);
     assert.equal(log[1].before.version, 2);
@@ -120,7 +123,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,must_change_password,created_at,updated_at)
       VALUES (?,?,?,?,'admin',0,?,?)`).run(id, 'Second Admin', 'second@example.com', await hashPassword(viewerPassword), now(), now());
     const second = request.agent(app);
-    const secondCsrf = (await second.post('/api/auth/login').send({ email: 'second@example.com', password: viewerPassword })).body.csrfToken;
+    const secondCsrf = (await second.post('/api/auth/login').send({ company: 'fabriq', email: 'second@example.com', password: viewerPassword })).body.csrfToken;
     const meera = (await write(admin, 'post', '/api/owners', adminCsrf, { name: 'Meera' })).body.item;
     const draft = { title: 'Assignment trail', departmentId: departments[0].id, workstream: 'Tests', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '' };
     const unassigned = (await write(admin, 'post', '/api/tasks', adminCsrf, draft)).body.task;
@@ -134,8 +137,8 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     const moved = (await write(second, 'patch', `/api/tasks/${edited.id}`, secondCsrf, { version: 3, ownerId: meera.id })).body.task;
     assert.equal(moved.owner, 'Meera');
     assert.equal(moved.assignedBy, 'Second Admin');
-    assert.equal((await viewer.get('/api/tracker')).body.tasks.find((task) => task.id === moved.id).assignedBy, 'Second Admin');
-    const csv = (await viewer.get('/api/reports/csv')).text;
+    assert.equal((await admin.get('/api/tracker')).body.tasks.find((task) => task.id === moved.id).assignedBy, 'Second Admin');
+    const csv = (await admin.get('/api/reports/csv')).text;
     assert.match(csv, /"Assigned to","Assigned by","Assigned on"/);
     assert.match(csv, /"Assignment trail","Not started","Medium","Meera","Second Admin"/);
     const cleared = (await write(admin, 'patch', `/api/tasks/${moved.id}`, adminCsrf, { version: 4, ownerId: '' })).body.task;
@@ -166,15 +169,15 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal(blocked.status, 409);
     assert.match(blocked.body.error, /archived/);
     // Archived tasks stay in the system and still protect the items they reference.
-    assert.ok((await viewer.get('/api/tracker')).body.tasks.find((item) => item.id === task.id).archivedAt);
-    assert.ok(!(await viewer.get('/api/reports/csv')).text.includes(draft.title));
+    assert.ok((await admin.get('/api/tracker')).body.tasks.find((item) => item.id === task.id).archivedAt);
+    assert.ok(!(await admin.get('/api/reports/csv')).text.includes(draft.title));
     const restored = await write(admin, 'post', `/api/tasks/${task.id}/restore`, adminCsrf, { version: 2 });
     assert.equal(restored.status, 200);
     assert.equal(restored.body.task.archivedAt, '');
     assert.equal(restored.body.task.archivedBy, '');
     assert.equal(restored.body.task.status, 'In progress');
     assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/restore`, adminCsrf, { version: 3 })).status, 409);
-    assert.match((await viewer.get('/api/reports/csv')).text, /No longer relevant task/);
+    assert.match((await admin.get('/api/reports/csv')).text, /No longer relevant task/);
     assert.equal((await write(admin, 'post', `/api/tasks/${task.id}/archive`, adminCsrf, { version: 3 })).status, 200);
     assert.equal((await write(admin, 'delete', `/api/tasks/${task.id}`, adminCsrf, { version: 4 })).status, 204);
     const log = (await admin.get('/api/audit')).body.entries.filter((entry) => entry.entityName === draft.title);
@@ -209,7 +212,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal(created.status, 201);
     assert.equal(created.body.user.password_hash, undefined);
     const colleague = request.agent(app);
-    const login = await colleague.post('/api/auth/login').send({ email: 'colleague@example.com', password: initialPassword });
+    const login = await colleague.post('/api/auth/login').send({ company: 'fabriq', email: 'colleague@example.com', password: initialPassword });
     assert.equal(login.status, 200);
     assert.equal((await colleague.get('/api/tracker')).status, 403);
     assert.equal((await write(colleague, 'post', '/api/auth/password', login.body.csrfToken, { currentPassword: initialPassword, newPassword: 'short' })).status, 400);
@@ -223,16 +226,16 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal((await write(admin, 'patch', `/api/users/${adminUser.id}`, adminCsrf, { role: 'viewer' })).status, 400);
     assert.equal((await write(admin, 'post', '/api/users', adminCsrf, { name: 'Duplicate', email: 'COLLEAGUE@example.com', role: 'viewer', password: initialPassword })).status, 409);
     assert.equal((await write(admin, 'patch', `/api/users/${created.body.user.id}`, adminCsrf, { active: false })).status, 200);
-    assert.equal((await colleague.post('/api/auth/login').send({ email: 'colleague@example.com', password: 'My colleague password 2026!' })).status, 401);
+    assert.equal((await colleague.post('/api/auth/login').send({ company: 'fabriq', email: 'colleague@example.com', password: 'My colleague password 2026!' })).status, 401);
   });
 
   test('password resets revoke existing sessions and force another password change', async () => {
     const colleague = request.agent(app);
-    const login = await colleague.post('/api/auth/login').send({ email: 'viewer@example.com', password: viewerPassword });
+    const login = await colleague.post('/api/auth/login').send({ company: 'fabriq', email: 'viewer@example.com', password: viewerPassword });
     assert.equal(login.status, 200);
     assert.equal((await write(admin, 'post', `/api/users/${login.body.user.id}/password`, adminCsrf, { password: 'Reset viewer password 2026!' })).status, 204);
     assert.equal((await colleague.get('/api/tracker')).status, 401);
-    const resetLogin = await colleague.post('/api/auth/login').send({ email: 'viewer@example.com', password: 'Reset viewer password 2026!' });
+    const resetLogin = await colleague.post('/api/auth/login').send({ company: 'fabriq', email: 'viewer@example.com', password: 'Reset viewer password 2026!' });
     assert.equal(resetLogin.status, 200);
     assert.equal(resetLogin.body.user.mustChangePassword, true);
     const restored = await write(colleague, 'post', '/api/auth/password', resetLogin.body.csrfToken, { currentPassword: 'Reset viewer password 2026!', newPassword: viewerPassword });
@@ -243,27 +246,28 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.ok(!JSON.stringify(log.body).includes('scrypt:'));
   });
 
-  test('viewers can download CSV/PDF reports with department scope and all notes', async () => {
-    const csv = await viewer.get('/api/reports/csv');
+  test('only HR downloads CSV/PDF reports, with department scope and all notes', async () => {
+    for (const format of ['csv', 'pdf']) assert.equal((await viewer.get(`/api/reports/${format}`)).status, 403);
+    const csv = await admin.get('/api/reports/csv');
     assert.equal(csv.status, 200);
     assert.match(csv.headers['content-type'], /text\/csv/);
     assert.match(csv.text, /Attendance management/);
     assert.match(csv.text, /No status in the original sheet/);
-    const scoped = await viewer.get(`/api/reports/csv?departmentId=${departments[0].id}`);
+    const scoped = await admin.get(`/api/reports/csv?departmentId=${departments[0].id}`);
     assert.match(scoped.text, /Attendance management/);
     assert.ok(!scoped.text.includes('Parking slots'));
-    const pdf = await viewer.get('/api/reports/pdf').buffer(true).parse((res, cb) => { const chunks = []; res.on('data', (chunk) => chunks.push(chunk)); res.on('end', () => cb(null, Buffer.concat(chunks))); });
+    const pdf = await admin.get('/api/reports/pdf').buffer(true).parse((res, cb) => { const chunks = []; res.on('data', (chunk) => chunks.push(chunk)); res.on('end', () => cb(null, Buffer.concat(chunks))); });
     assert.equal(pdf.status, 200);
     assert.match(pdf.headers['content-type'], /application\/pdf/);
     assert.equal(pdf.body.subarray(0, 5).toString(), '%PDF-');
     assert.match(pdf.body.toString(), /fabrIQ Setup Status Report/);
     assert.match(pdf.body.toString(), /Attendance management/);
-    assert.equal((await viewer.get('/api/reports/csv?departmentId=unknown')).status, 400);
+    assert.equal((await admin.get('/api/reports/csv?departmentId=unknown')).status, 400);
   });
 
   test('logout revokes the database session', async () => {
     const agent = request.agent(app);
-    const login = await agent.post('/api/auth/login').send({ email: 'viewer@example.com', password: viewerPassword });
+    const login = await agent.post('/api/auth/login').send({ company: 'fabriq', email: 'viewer@example.com', password: viewerPassword });
     assert.equal((await write(agent, 'post', '/api/auth/logout', login.body.csrfToken)).status, 204);
     assert.equal((await agent.get('/api/tracker')).status, 401);
   });
@@ -272,10 +276,12 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     await db.prepare('DELETE FROM rate_limits').run();
     const secondApp = await createApp(db, config);
     for (let i = 0; i < 20; i++) {
-      const response = await request(i % 2 ? app : secondApp).post('/api/auth/login').send({ email: 'missing@example.com', password: 'wrong' });
+      const response = await request(i % 2 ? app : secondApp).post('/api/auth/login').send({ company: 'fabriq', email: 'missing@example.com', password: 'wrong' });
       assert.equal(response.status, 401);
     }
-    assert.equal((await request(secondApp).post('/api/auth/login').send({ email: 'hr@example.com', password: adminPassword })).status, 429);
+    assert.equal((await request(secondApp).post('/api/auth/login').send({ company: 'fabriq', email: 'missing@example.com', password: 'wrong' })).status, 429);
+    // Colleagues on the same network aren't locked out by someone else's mistakes.
+    assert.equal((await request(secondApp).post('/api/auth/login').send({ company: 'fabriq', email: 'hr@example.com', password: adminPassword })).status, 200);
     await db.prepare('DELETE FROM rate_limits').run();
   });
 });

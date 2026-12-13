@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function signIn(page, email, password) {
   await page.goto('/');
-  await page.getByLabel('Email address').fill(email);
+  await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
@@ -15,7 +15,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: 'Let’s get set up.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
 
   await page.getByRole('button', { name: 'Manage access' }).click();
   const settings = page.getByRole('dialog');
@@ -35,7 +35,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await page.getByRole('button', { name: 'Add task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Collect Meera ID card');
-  await editor.getByLabel('Workstream', { exact: true }).fill('Assignee QA');
+  await editor.getByLabel('Project', { exact: true }).fill('Assignee QA');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Meera Assignee' });
   await editor.getByLabel('Notes / next step').fill('Pick up from reception');
   await editor.getByRole('button', { name: 'Save task' }).click();
@@ -49,11 +49,15 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.getByLabel('New password', { exact: true }).fill('Permanent assignee password 2026!');
   await assignee.getByLabel('Confirm new password').fill('Permanent assignee password 2026!');
   await assignee.getByRole('button', { name: 'Save password' }).click();
-  await expect(assignee.getByRole('heading', { name: /Your assigned tasks/ })).toBeVisible();
+  await expect(assignee.getByRole('heading', { name: /^Your tasks/ })).toBeVisible();
+  // Not leading anything: no switch to other people's tasks.
+  await expect(assignee.getByRole('group', { name: 'Whose tasks' })).toHaveCount(0);
   await expect(assignee.getByText('Assignee', { exact: true })).toBeVisible();
   await expect(assignee.locator('.task-row')).toHaveCount(1);
   await expect(assignee.getByRole('button', { name: 'Collect Meera ID card', exact: true })).toBeVisible();
-  for (const name of ['Add task', 'Excel CSV', 'Download report', 'Manage access', 'Departments & people']) {
+  // Anyone linked to a person can give someone a task, but HR's tools stay hidden.
+  await expect(assignee.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
+  for (const name of ['Excel CSV', 'Download report', 'Manage access', 'Departments & people']) {
     await expect(assignee.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
   await expect(assignee.getByLabel('Filter by assignee')).toHaveCount(0);
@@ -61,6 +65,21 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   expect(await assignee.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
   await assignee.screenshot({ path: 'test-results/assignee-mobile.png', fullPage: true });
 
+  // HR's task waits for Meera: she accepts it with the date she'll finish by before she can update it.
+  const requests = assignee.getByRole('region', { name: 'Requests' });
+  await expect(requests.getByText('Requests for you')).toBeVisible();
+  await expect(assignee.getByRole('button', { name: 'Update Collect Meera ID card', exact: true })).toHaveCount(0);
+  await requests.getByRole('button', { name: 'Accept' }).click();
+  await requests.getByLabel('I’ll finish by').fill('2026-12-31');
+  await requests.getByLabel('Time (optional)').fill('15:30');
+  await requests.getByRole('button', { name: 'Accept' }).click();
+  await expect(assignee.getByRole('status')).toContainText('You’ve committed to 31 Dec 2026, 15:30');
+  await expect(requests).toHaveCount(0);
+  // Once accepted, it's suggested for My day; picking it puts it on today's list.
+  const myDay = assignee.getByRole('region', { name: 'My day' });
+  await myDay.getByRole('button', { name: 'Add Collect Meera ID card to today' }).click();
+  await expect(myDay.getByRole('button', { name: 'Open Collect Meera ID card' })).toBeVisible();
+  await expect(myDay).toContainText('0 of 1 done');
   await assignee.getByRole('button', { name: 'Update Collect Meera ID card', exact: true }).click();
   const update = assignee.getByRole('dialog');
   await expect(update.getByLabel('Task', { exact: true })).toHaveCount(0);
@@ -81,16 +100,31 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
   await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
   await expect(page.getByLabel('Status for Collect Meera ID card')).toHaveValue('Done');
+  // HR sees that Meera picked it for today.
+  await expect(page.locator('.task-row', { has: page.getByRole('button', { name: 'Collect Meera ID card', exact: true }) }).locator('.today-badge')).toBeVisible();
   await page.getByRole('button', { name: 'Edit Collect Meera ID card', exact: true }).click();
   await expect(page.getByRole('dialog').getByLabel('Notes / next step')).toHaveValue('Collected and handed over.');
   await page.getByRole('button', { name: 'Close dialog' }).click();
+
+  // Leading a project adds "Projects I lead": the team's tasks, separate from her own list and progress.
+  const qa = (await (await assignee.request.get('/api/tracker')).json()).projects.find((item) => item.name === 'Assignee QA');
+  expect((await write(assignee, 'POST', `/projects/${qa.id}/lead`)).status()).toBe(200);
+  await assignee.reload();
+  const lens = assignee.getByRole('group', { name: 'Whose tasks' });
+  await expect(lens.getByRole('button', { name: 'My tasks' })).toHaveAttribute('aria-pressed', 'true');
+  await lens.getByRole('button', { name: 'Projects I lead' }).click();
+  await expect(assignee.getByRole('heading', { name: /^Projects you lead/ })).toBeVisible();
+  await expect(assignee.getByRole('region', { name: 'My day' })).toHaveCount(0);
+  await lens.getByRole('button', { name: 'My tasks' }).click();
+  const meeraOwner = (await (await assignee.request.get('/api/auth/me')).json()).user.ownerId;
+  expect((await write(assignee, 'DELETE', `/projects/${qa.id}/leads/${meeraOwner}`)).status()).toBe(200);
 
   // Leave the shared browser-test workspace as it was.
   const tracker = await (await page.request.get('/api/tracker')).json();
   const task = tracker.tasks.find((item) => item.title === 'Collect Meera ID card');
   expect((await write(page, 'DELETE', `/tasks/${task.id}`, { version: task.version })).status()).toBe(204);
   const user = (await (await page.request.get('/api/users')).json()).users.find((item) => item.email === 'meera@example.com');
-  expect((await write(page, 'PATCH', `/users/${user.id}`, { role: 'viewer', active: false })).status()).toBe(200);
+  expect((await write(page, 'PATCH', `/users/${user.id}`, { role: 'viewer', active: false, ownerId: '' })).status()).toBe(200);
   expect((await write(page, 'DELETE', `/owners/${task.ownerId}`)).status()).toBe(204);
   await context.close();
   expect(pageErrors).toEqual([]);

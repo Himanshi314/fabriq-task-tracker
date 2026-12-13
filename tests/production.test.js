@@ -16,7 +16,7 @@ test('production enforces Secure cookies, strict origins, CSRF and security head
   try {
     await bootstrapAdmin(db, { name: 'Shashi', email: 'shashi@example.com', password });
     const app = await createApp(db, config);
-    const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ email: 'shashi@example.com', password });
+    const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ company: 'fabriq', email: 'shashi@example.com', password });
     assert.equal(login.status, 200);
     const cookie = login.headers['set-cookie'][0].split(';')[0];
     for (const flag of ['Secure', 'HttpOnly', 'SameSite=Lax']) assert.ok(login.headers['set-cookie'][0].includes(flag));
@@ -115,7 +115,7 @@ test('multiple PostgreSQL cold starts stay free of reference data and create onl
     const schema = (await instances[0].prepare('SELECT * FROM schema_migrations ORDER BY version').all());
     assert.deepEqual(schema, [{ version: 1 }, { version: 2 }, { version: 3 }]);
     const app = await createApp(instances[0], config);
-    const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ email: 'shashi@example.com', password });
+    const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ company: 'fabriq', email: 'shashi@example.com', password });
     assert.equal(login.status, 200); assert.equal(login.body.user.mustChangePassword, true);
     const changed = await request(app).post('/api/auth/password').set('Origin', origin).set('Cookie', login.headers['set-cookie'][0].split(';')[0])
       .set('X-CSRF-Token', login.body.csrfToken).send({ currentPassword: password, newPassword: 'Clean production password phrase!' });
@@ -148,7 +148,7 @@ test('the Vercel function retries failed initialization and serves concurrent re
     const results = await Promise.all(Array.from({ length: 6 }, () => request(server).get('/api/health')));
     assert.ok(results.every((result) => result.status === 200 && result.body.status === 'ok'));
     assert.equal(Number((await fixture.prepare('SELECT count(*) AS count FROM users').get()).count), 1);
-    const login = await request(server).post('/api/auth/login').set('Origin', origin).send({ email: 'shashi@example.com', password });
+    const login = await request(server).post('/api/auth/login').set('Origin', origin).send({ company: 'fabriq', email: 'shashi@example.com', password });
     assert.equal(login.status, 200); assert.equal(login.body.user.name, 'Shashi'); assert.equal(login.body.user.mustChangePassword, true);
     const auth = login.headers['set-cookie'][0].split(';')[0];
     const changed = await request(server).post('/api/auth/password').set('Cookie', auth).set('Origin', origin).set('X-CSRF-Token', login.body.csrfToken)

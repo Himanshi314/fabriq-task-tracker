@@ -1,0 +1,75 @@
+/* Joint sign-in, redesigned Dec 2026 after the companies' stall boards: fabrIQ forest and MTV navy share
+   the panel equally on a corner-to-corner diagonal; a short accent line (white for fabrIQ, red for MTV)
+   and a light-then-bold headline, as on both boards. */
+.joint .login-story { background: none; padding: 0; display: block; min-height: 100dvh; isolation: isolate; }
+.joint .story-half { position: absolute; inset: 0; z-index: -1; overflow: hidden; }
+.joint .story-half.fabriq { background: var(--fabriq); clip-path: polygon(0 0, 100% 0, 0 100%); }
+.joint .story-half.mtv { background: var(--mtv-deep); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+/* fabrIQ's perceive-understand-act loop: a thin ring; MTV's dotted globe: a dot field. */
+.joint .fabriq-loop { position: absolute; width: 360px; height: 360px; left: -120px; top: 34%; border: 1.5px solid rgba(255,255,255,.12); border-radius: 50%; }
+.joint .fabriq-loop::after { content: ""; position: absolute; inset: 46px; border: 1px dashed rgba(255,255,255,.1); border-radius: 50%; }
+.joint .mtv-dots { position: absolute; width: 420px; height: 420px; right: -150px; bottom: -150px; border-radius: 50%; background-image: radial-gradient(circle, rgba(255,255,255,.16) 2.4px, transparent 2.6px); background-size: 18px 18px; -webkit-mask-image: radial-gradient(circle at 35% 35%, #000 30%, transparent 70%); mask-image: radial-gradient(circle at 35% 35%, #000 30%, transparent 70%); }
+.joint .story-lockup { position: absolute; display: flex; flex-direction: column; gap: 8px; color: #fff; }
+.joint .story-lockup.fabriq { left: 56px; top: 52px; }
+.joint .story-lockup.fabriq img { width: 178px; height: auto; display: block; }
+.joint .story-lockup.fabriq span { font-size: 13px; font-weight: 600; letter-spacing: .01em; color: #e8ecea; padding-left: 4px; }
+.joint .story-lockup.mtv { right: 56px; bottom: 52px; flex-direction: row; align-items: center; gap: 14px; }
+.joint .story-lockup.mtv img { width: 62px; height: auto; display: block; }
+.joint .story-lockup.mtv span { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 18px; letter-spacing: -.01em; }
+.joint .login-copy { position: absolute; left: 56px; right: 56px; top: 50%; transform: translateY(-50%); max-width: 470px; margin: 0; padding: 0; color: #fff; }
+.joint .accent-line { display: flex; gap: 0; margin-bottom: 26px; }
+.joint .accent-line i { display: block; width: 28px; height: 3px; background: #fff; }
+.joint .accent-line i + i { background: var(--mtv-red); }
+.joint .login-copy h1 { font-family: Outfit, sans-serif; font-weight: 300; font-size: clamp(34px, 3.4vw, 50px); line-height: 1.12; letter-spacing: -1px; margin: 0 0 18px; }
+.joint .login-copy h1 strong { font-weight: 600; }
+.joint .login-lede { margin: 0; font-size: 16px; line-height: 1.5; color: rgba(255,255,255,.82); max-width: 400px; }
+.joint .login-points { margin-top: 30px; gap: 12px; color: #fff; font-size: 14px; }
+.joint .login-points i { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 1.5px solid rgba(255,255,255,.55); border-radius: 50%; font-style: normal; }
+.joint .login-points svg { color: #fff; }
+
+/* Right side: both logos, equal size, then the form. */
+.joint .brand-pair { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.joint .brand-pair .pair-fabriq { height: 22px; width: auto; }
+.joint .brand-pair .pair-x { color: #a3aab3; font-size: 18px; }
+.joint .brand-pair .pair-mtv { height: 30px; width: auto; }
+.joint .brand-pair .pair-mtv-name { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 13px; color: var(--mtv); margin-left: -4px; }
+.joint .login-card { max-width: 380px; }
+.joint .company-choice { grid-template-columns: 1fr 1fr; gap: 10px; }
+.joint .company-option { display: flex; align-items: center; justify-content: center; min-height: 74px; padding: 12px; border-radius: 14px; background: #fff; }
+.joint .option-logo { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; pointer-events: none; }
+.joint .company-option img.fabriq-mark { width: 92px; height: auto; }
+.joint .option-logo small { font-size: 10.5px; font-weight: 600; color: var(--fabriq-70); letter-spacing: .01em; }
+.joint .option-logo:has(.mtv-mark) { flex-direction: row; gap: 8px; text-align: left; }
+.joint .company-option img.mtv-mark { width: 34px; height: 34px; object-fit: contain; }
+.joint .option-logo b { font-family: Sora, Outfit, sans-serif; font-size: 12.5px; line-height: 1.2; color: var(--mtv); }
+.joint .option-check { position: absolute; top: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%; display: none; place-items: center; color: #fff; }
+.joint .company-option.selected .option-check { display: grid; }
+.joint .company-option.fabriq.selected .option-check { background: var(--fabriq); }
+.joint .company-option.mtv.selected .option-check { background: var(--mtv); }
+.joint .company-option.fabriq.selected { background: var(--fabriq-5); }
+.joint .company-option.mtv.selected { background: var(--mtv-5); }
+/* Once a company is picked, the button takes its colour. */
+.joint.chose-fabriq .login-submit { background: var(--fabriq); border-color: var(--fabriq); }
+.joint.chose-mtv .login-submit { background: var(--mtv); border-color: var(--mtv); }
+
+@media (max-width: 1100px) {
+  .joint .story-lockup.fabriq { left: 32px; top: 36px; }
+  .joint .story-lockup.mtv { right: 32px; bottom: 36px; }
+  .joint .login-copy { left: 32px; right: 32px; }
+}
+@media (max-width: 760px) {
+  .joint .login-story { min-height: 0; height: 430px; }
+  .joint .story-lockup.fabriq { left: 24px; top: 24px; }
+  .joint .story-lockup.fabriq img { width: 120px; }
+  .joint .story-lockup.fabriq span { font-size: 11px; }
+  .joint .story-lockup.mtv { right: 24px; bottom: 22px; gap: 9px; }
+  .joint .story-lockup.mtv img { width: 38px; }
+  .joint .story-lockup.mtv span { font-size: 13px; }
+  .joint .login-copy { left: 24px; right: 24px; }
+  .joint .login-copy h1 { font-size: 30px; margin-bottom: 10px; }
+  .joint .accent-line { margin-bottom: 16px; }
+  .joint .login-lede { font-size: 14px; }
+  .joint .login-points { display: none; }
+  .joint .fabriq-loop { width: 220px; height: 220px; left: -90px; }
+  .joint .mtv-dots { width: 260px; height: 260px; right: -100px; bottom: -100px; }
+}
