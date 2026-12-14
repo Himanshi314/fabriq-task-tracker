@@ -28,10 +28,12 @@ export function createPdf(tasks, departments, today, scope) {
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(22);
-  doc.text('fabrIQ Setup Status Report', margin, 35);
+  doc.text('fabrIQ Setup Status Report', margin, 30);
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.text('An Analog & MEIL JV', margin, 44);
   doc.setFontSize(10);
-  doc.text(`${scope || 'All departments'}  |  As of ${today}`, margin, 54);
+  doc.text(`${scope || 'All departments'}  |  As of ${today}`, margin, 60);
   doc.setTextColor(23, 55, 47);
   doc.setFontSize(18);
   doc.text(`${summary.percent}% complete`, margin, 101);
@@ -90,7 +92,7 @@ export function createPdf(tasks, departments, today, scope) {
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(115, 125, 119);
     doc.setFontSize(8);
-    doc.text('fabrIQ | Internal', margin, height - 15);
+    doc.text('fabrIQ (An Analog & MEIL JV) | Internal', margin, height - 15);
     doc.text(`Page ${page} of ${pages}`, width - margin, height - 15, { align: 'right' });
   }
   return Buffer.from(doc.output('arraybuffer'));

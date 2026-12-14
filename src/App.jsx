@@ -26,7 +26,9 @@ export default function App() {
   const screen = loading || bootError ? 'boot' : !user ? 'login' : user.mustChangePassword ? 'password' : needsProfile ? 'profile' : 'tracker';
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   // The workspace takes the signed-in person's company brand (src/brand.css); sign-in stays joint.
-  useEffect(() => { if (user?.company) document.documentElement.dataset.company = user.company; else delete document.documentElement.dataset.company; }, [user?.company]);
+  // The Super Admin is the company-wide view, so it takes the joint fabrIQ × MTV look.
+  const theme = user ? (user.role === 'admin' ? 'joint' : user.company) : '';
+  useEffect(() => { if (theme) document.documentElement.dataset.company = theme; else delete document.documentElement.dataset.company; }, [theme]);
   async function logout() {
     try { await api('/auth/logout', { method: 'POST', body: {} }); }
     catch (error) { if (error.status !== 401) { window.alert(error.message); return; } }

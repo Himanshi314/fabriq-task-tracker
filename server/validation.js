@@ -33,13 +33,15 @@ export const declineSchema = z.object({ reason: z.string().trim().min(3, 'Say wh
 export const dueChangeSchema = z.object({ due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the new date.'), dueTime: time.default(''), reason: z.string().trim().min(3, 'Say why the date is moving.').max(500), version: versionSchema }).strict();
 // Assignees can only report progress on their own tasks.
 export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true, partners: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
-export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128), company: z.enum(COMPANIES, { error: 'Choose your company.' }) }).strict();
+// 'joint' is the company-neutral Super Admin sign-in; only admin accounts may use it.
+export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128), company: z.enum([...COMPANIES, 'joint'], { error: 'Choose your company.' }) }).strict();
 export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
 export const signupSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: passwordSchema, company: z.enum(COMPANIES, { error: 'Choose your company.' }) }).strict();
 const projectIds = z.array(z.uuid()).max(100).default([]);
 export const profileSchema = z.object({
   name,
-  phone: z.string().trim().regex(/^\+?[0-9 ()-]{7,20}$/, 'Enter a valid phone number.'),
+  // Not asked any more: people are reached on their work email. Older clients may still send it.
+  phone: z.string().trim().max(20).optional(),
   company: z.enum(COMPANIES, { error: 'Choose your company.' }),
   managerEmail: z.union([z.email('Enter your manager’s work email.').trim().toLowerCase().max(254), z.literal('')]),
   working: projectIds, leading: projectIds,

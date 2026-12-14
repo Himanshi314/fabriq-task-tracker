@@ -6,7 +6,8 @@ import { bootstrapAdmin } from '../server/security.js';
 import { parseCompanyDomains } from '../server/config.js';
 import { openTestDatabase } from './helpers.js';
 
-// People sign up with their company email, fill their profile once (phone, manager, projects), then work.
+// People sign up with their company email, fill their profile once (name, manager, projects), then work.
+// No phone number: people are reached on the work email they signed up with.
 // Managers see the tasks of the people who report to them; only the Super Admin adds projects.
 const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, companyDomains: parseCompanyDomains('fabriq:fabriq.in;mtv:mtv.in') };
 const adminPassword = 'Signup suite admin 2026!';
@@ -55,7 +56,7 @@ describe('sign-up and profile', () => {
     assert.equal((await asha2.get('/api/tracker')).status, 403);
     const form = (await asha2.get('/api/profile')).body;
     assert.deepEqual(form.projects.map((p) => p.name), ['Arka', 'Website']);
-    assert.equal((await asha2.send('put', '/api/profile', { name: 'Asha Rao', phone: 'abc', company: 'fabriq', managerEmail: '' })).status, 400);
+    assert.equal((await asha2.send('put', '/api/profile', { name: '', company: 'fabriq', managerEmail: '' })).status, 400);
     assert.equal((await asha2.send('put', '/api/profile', { name: 'Asha Rao', phone: '+91 98765 43210', company: 'fabriq', managerEmail: 'asha2@fabriq.in' })).status, 400);
     const saved = await asha2.send('put', '/api/profile', { name: 'Asha Rao', phone: '+91 98765 43210', company: 'fabriq', managerEmail: 'boss@fabriq.in', working: [projects.Website.id], leading: [projects.Arka.id] });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
@@ -77,7 +78,7 @@ describe('sign-up and profile', () => {
     // The Super Admin sees everyone's details in one directory.
     const people = (await admin.get('/api/people')).body.people;
     const asha = people.find((p) => p.email === 'asha2@fabriq.in');
-    assert.equal(asha.phone, '+91 98765 43210');
+    assert.equal(asha.phone, '', 'a phone number is no longer stored');
     assert.deepEqual(asha.manager, { email: 'boss@fabriq.in', name: '', joined: false });
     assert.deepEqual(asha.leading, ['Arka']);
     assert.equal((await other.get('/api/people')).status, 403);

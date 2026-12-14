@@ -7,27 +7,35 @@ test.use({ baseURL: 'http://127.0.0.1:3004' });
 test('Super Admin sets up, a new colleague signs up and starts working', async ({ page, browser }) => {
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
+  // The Super Admin shows both companies, so it signs in without picking one.
   await page.goto('/');
-  await page.getByRole('radio', { name: 'fabrIQ' }).check();
+  await page.getByRole('button', { name: 'Super Admin sign-in' }).click();
+  await expect(page.getByRole('radio', { name: 'fabrIQ' })).toHaveCount(0);
   await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-company', 'joint');
+  // Its sidebar starts hidden for the shared screen; pages are tabs, and the menu can be shown again.
+  await expect(page.locator('.sidebar')).toBeHidden();
+  const tabs = page.getByRole('navigation', { name: 'Pages' });
 
   await expect(page.getByRole('button', { name: /New task|Add task/ })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: /Your asks/ })).toHaveCount(0);
 
-  // 1. The Super Admin's own details: name and phone only.
+  // 1. The Super Admin's own details: just a name.
+  await page.getByRole('button', { name: 'Show menu' }).click();
   await page.locator('.sidebar').getByRole('button', { name: 'My details' }).click();
   const profile = page.getByRole('dialog');
   await profile.getByLabel('Full name').fill('Handover Admin');
-  await profile.getByLabel('Phone number').fill('+91 90000 00001');
+  await expect(profile.getByLabel('Phone number')).toHaveCount(0);
   await expect(profile.getByLabel('Your manager’s email')).toHaveCount(0);
   await profile.getByRole('button', { name: /^Save/ }).click();
   await expect(profile).toBeHidden();
 
   // 2. Projects: only the Super Admin adds them.
-  await page.locator('.sidebar').getByRole('button', { name: /Projects/ }).click();
+  await page.getByRole('button', { name: 'Hide menu' }).click();
+  await tabs.getByRole('button', { name: /Projects/ }).click();
   await page.getByLabel('New project name').fill('Handover Project');
   await page.getByRole('button', { name: /^Add/ }).click();
   await expect(page.getByText('Handover Project', { exact: true }).first()).toBeVisible();
@@ -47,7 +55,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   // 4. Their profile: details, manager, projects.
   await expect(colleague.getByRole('heading', { name: 'Tell us about you.' })).toBeVisible();
   await colleague.getByLabel('Full name').fill('Nisha Handover');
-  await colleague.getByLabel('Phone number').fill('+91 90000 00002');
+  await expect(colleague.getByLabel('Phone number')).toHaveCount(0);
   await colleague.getByLabel('Your manager’s email').fill('qa@example.com');
   await colleague.getByLabel('I work on Handover Project').check();
   await colleague.getByRole('button', { name: /^Save/ }).click();
@@ -66,13 +74,32 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
 
   // 6. The Super Admin sees the new person and their work.
   await page.reload();
-  await page.locator('.sidebar').getByRole('button', { name: /People directory/ }).click();
+  await tabs.getByRole('button', { name: /People/ }).click();
   const card = page.locator('.person-card').filter({ hasText: 'nisha.handover@example.com' });
   await expect(card).toContainText('Nisha Handover');
   await expect(card).toContainText('Handover Project');
   await expect(card).toContainText('0 of 1 tasks done');
-  await page.locator('.sidebar').getByRole('button', { name: 'Dashboard' }).click();
+  await tabs.getByRole('button', { name: 'Dashboard' }).click();
+  await expect(page.getByRole('button', { name: 'Handover first task', exact: true })).toBeVisible();
+  // The board shows each company's own numbers; picking a side filters to it and takes its colours.
+  const board = page.getByRole('region', { name: 'fabrIQ and MEIL Tech Ventures' });
+  await expect(board.getByRole('button', { name: 'Show fabrIQ only' })).toContainText('1open');
+  await board.getByRole('button', { name: 'Show MEIL Tech Ventures only' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-company', 'mtv');
+  await expect(page.getByRole('button', { name: 'Handover first task', exact: true })).toHaveCount(0);
+  await board.getByRole('button', { name: 'Show both companies' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-company', 'joint');
   await expect(page.getByRole('button', { name: 'Handover first task', exact: true })).toBeVisible();
   expect(pageErrors).toEqual([]);
   await context.close();
+
+  // Only the Super Admin may use the company-neutral sign-in.
+  const other = await browser.newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Super Admin sign-in' }).click();
+  await other.getByLabel('Work email').fill('nisha.handover@example.com');
+  await other.getByLabel('Password', { exact: true }).fill('Nisha handover password 2026');
+  await other.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(other.getByRole('alert')).toContainText('only for the Super Admin');
+  await other.close();
 });

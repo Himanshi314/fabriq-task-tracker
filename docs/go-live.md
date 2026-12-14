@@ -4,11 +4,10 @@ For the reviewer and whoever deploys. The feature walkthrough is in [tracker-v2-
 
 ## How day one works
 
-1. **Super Admin signs in** (the account from `ADMIN_EMAIL`, or an existing HR admin on the live database). A **Getting started** card on the dashboard shows the steps and disappears once they're done:
-   - **My details:** name and phone only (sidebar → My details). The Super Admin isn't a person tasks are given to.
+1. **Super Admin signs in** with **Super Admin sign-in** on the login page: no company to choose, because it's the joint fabrIQ × MTV view (account from `ADMIN_EMAIL`). Its sidebar starts hidden for the shared screen (toggle top-left). A **Getting started** card on the dashboard shows the steps and disappears once they're done:
    - **Projects & leads:** add every company project. Only the Super Admin can add projects.
 2. **Share the link.** Each person clicks **Create an account**, picks fabrIQ or MEIL Tech Ventures and signs up with their work email and a password.
-3. **First sign-in:** a "Tell us about you" form: name, phone, company, manager's email, and the projects they work on or lead. Nobody reaches the dashboard without it. A manager who hasn't joined yet is linked by email when they do.
+3. **First sign-in:** a "Tell us about you" form: name, company, manager's email, and the projects they work on or lead. No phone number: people are reached on the work email they signed up with. Nobody reaches the dashboard without it. A manager who hasn't joined yet is linked by email when they do.
 4. **Then they work:** add tasks for themselves (or ask someone), share a task, park it for later, plan My day. Managers see their reportees under **My team**; leads see their projects; the Super Admin sees everything, including the People directory.
 6. **The Super Admin is the company-wide view** (screen-shared). It can't create, assign or share tasks, and it has no "Your asks". It still adds projects, manages logins and passwords, exports reports, and can archive or park tasks. The server enforces this; `SUPER_ADMIN_TASKS=true` turns the old behaviour back on, but only the original test suites use it.
 5. **Forgotten password:** the Super Admin resets it under Access & logins. There's no email reset (no email service).

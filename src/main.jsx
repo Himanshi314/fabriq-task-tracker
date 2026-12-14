@@ -10,6 +10,7 @@ import './styles.css';
 import './brand.css';
 import './shell.css';
 import './login.css';
+import './joint.css';
 
 class ErrorBoundary extends React.Component {
   state = { error: false };

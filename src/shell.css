@@ -258,3 +258,41 @@ html[data-company="mtv"] .shared-badge { background: #e3f4f7; color: #086f80; }
 .setup-card li strong { color: var(--ink); font-size: 14px; }
 .setup-card li.done strong { text-decoration: line-through; color: var(--ink-soft); }
 @media (max-width: 900px) { .setup-card { grid-template-columns: 1fr; } .setup-card li { flex-wrap: wrap; } }
+
+/* fabrIQ is always shown with its line: An Analog & MEIL JV */
+.fabriq-lockup { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1; }
+.fabriq-lockup small { font-size: 9.5px; font-weight: 600; color: #4f6f66; letter-spacing: .01em; white-space: nowrap; }
+.brand.large .fabriq-lockup small { font-size: 12px; }
+@media (max-width: 900px), (max-height: 520px) { .fabriq-lockup small { font-size: 8.5px; } }
+
+/* Hideable sidebar (starts hidden for the Super Admin's shared screen) */
+.sidebar-toggle { flex: none; }
+.app-shell.sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
+.app-shell.sidebar-hidden .sidebar { display: none; }
+.app-shell.sidebar-hidden .brand-link.mobile-only { display: flex; }
+.app-shell.sidebar-hidden .page-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 16px; }
+.app-shell.sidebar-hidden .page-tabs button { border: 0; background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.app-shell.sidebar-hidden .page-tabs button.active { background: var(--ink); color: #fff; }
+@media (max-width: 900px), (max-height: 520px) { .sidebar-toggle { display: none; } }
+
+/* Super Admin: the joint fabrIQ × MTV look */
+html[data-company="joint"] {
+  --green: var(--fabriq); --green-soft: var(--fabriq-10); --brand: var(--ink); --brand-hover: #000;
+  --brand-tint: #eceef1; --brand-wash: #f5f6f8; --brand-line: #dde1e6; --brand-focus: #9aa3ae;
+  background: #f4f5f7;
+}
+html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-gradient(90deg, var(--fabriq) 0 50%, var(--mtv) 50% 100%); background-size: 100% 4px; background-repeat: no-repeat; }
+.joint-brand { display: flex; align-items: center; gap: 10px; }
+.joint-brand .fabriq-lockup img { width: 96px; height: auto; display: block; }
+.joint-brand .pair-x { color: #a3aab3; font-size: 16px; }
+.joint-brand .joint-mtv { width: 32px; height: 32px; object-fit: contain; display: block; }
+.joint-brand .joint-mtv-name { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 14px; color: var(--mtv); white-space: nowrap; margin-left: -4px; }
+.sidebar .joint-brand .joint-mtv-name { display: none; }
+.brand.large.joint-brand .fabriq-lockup img { width: 150px; }
+.brand.large.joint-brand .joint-mtv { width: 46px; height: 46px; }
+@media (max-width: 900px), (max-height: 520px) { .joint-brand .fabriq-lockup img { width: 80px; } .joint-brand .joint-mtv-name { display: none; } }
+.joint.chose-joint .login-submit { background: linear-gradient(90deg, var(--fabriq), var(--mtv)); border-color: transparent; color: #fff; }
+.super-admin-switch { margin-top: 6px; font-size: 13px; }
+.joint-brand .joint-mtv-name { margin-left: 0; }
+@media (max-width: 900px), (max-height: 520px) { .joint-brand { gap: 7px; } .joint-brand .joint-mtv { width: 28px; height: 28px; flex: none; } }
+.joint-brand .joint-mtv-name { letter-spacing: -.01em; }

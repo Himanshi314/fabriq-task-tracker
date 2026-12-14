@@ -360,9 +360,11 @@ for (const width of [320, 390, 768, 1440]) test(`login, task editor, settings an
   await page.goto('/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await signIn(page);
-  // A fabrIQ account's header carries the fabrIQ wordmark, fully loaded.
+  // The header carries the fabrIQ wordmark (with "An Analog & MEIL JV"), fully loaded. This admin is the
+  // Super Admin, whose company-wide view shows the MTV mark next to it.
   await expect(page.locator('.company-brand img[alt="fabrIQ"]:visible')).toBeVisible();
-  await expect.poll(() => page.locator('.company-brand img:visible').evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  await expect(page.locator('.company-brand .fabriq-lockup small:visible')).toHaveText('An Analog & MEIL JV');
+  await expect.poll(() => page.locator('.company-brand img:visible').evaluateAll((imgs) => imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
   if (width === 1440 || width === 320) await page.getByRole('banner').screenshot({ path: `test-results/logo-header-${width}.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Add task', exact: true }).click();

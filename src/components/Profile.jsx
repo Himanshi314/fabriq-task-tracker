@@ -27,7 +27,7 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     setBusy(true); setError('');
     try {
       const result = await api('/profile', { method: 'PUT', body: {
-        name: fields.get('name').trim(), phone: fields.get('phone').trim(), company: fields.get('company'),
+        name: fields.get('name').trim(), company: fields.get('company') || user.company || 'fabriq',
         managerEmail: (fields.get('managerEmail') || '').trim(), working: [...working], leading: [...leading],
       } });
       setCsrfToken(result.csrfToken); onSaved(result.user);
@@ -37,8 +37,7 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     <div className="profile-grid">
       <label>Full name<input name="name" defaultValue={data.profile.name} autoComplete="name" maxLength={80} required autoFocus /></label>
       <label>Work email<input value={data.profile.email} readOnly aria-readonly="true" /></label>
-      <label>Phone number<input name="phone" type="tel" defaultValue={data.profile.phone} autoComplete="tel" placeholder="+91 98765 43210" maxLength={20} required /></label>
-      <label>Company<select name="company" defaultValue={data.profile.company}>{COMPANIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      {user.role !== 'admin' &&       <label>Company<select name="company" defaultValue={data.profile.company}>{COMPANIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
     </div>
     {user.role !== 'admin' && <>
     <label>Your manager’s email<input name="managerEmail" type="email" defaultValue={data.profile.managerEmail} placeholder="The person you report to" maxLength={254} /><small>They’ll see your tasks and progress. It links up even if they haven’t joined yet.</small></label>
@@ -54,6 +53,6 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     <div className="form-actions"><button className="button" type="button" onClick={first ? onLogout : onCancel} disabled={busy}>{first ? 'Sign out' : 'Cancel'}</button><button className="button primary" disabled={busy}>{busy ? 'Saving…' : first ? 'Save and continue' : 'Save profile'}</button></div>
   </form>;
   return first
-    ? <main className="password-page"><Brand large company={user.company} /><section className="password-card profile-card"><span className="eyebrow">Welcome</span><h1>Tell us about you.</h1><p>This takes a minute. Then you can add the tasks you’re working on.</p>{form}</section></main>
+    ? <main className="password-page"><Brand large company={user.role === 'admin' ? 'joint' : user.company} /><section className="password-card profile-card"><span className="eyebrow">Welcome</span><h1>Tell us about you.</h1><p>This takes a minute. Then you can add the tasks you’re working on.</p>{form}</section></main>
     : <Modal wide title="My profile" subtitle="Your details, your manager and your projects." onClose={onCancel} busy={busy}>{form}</Modal>;
 }

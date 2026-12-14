@@ -57,16 +57,19 @@ export async function createApp(db, config) {
   const dummyHash = await hashPassword(randomUUID());
   app.post('/api/auth/login', loginIpLimiter, loginLimiter, async (req, res) => {
     const { email, password, company } = loginSchema.parse(req.body);
-    // The person picks their company; their work email has to belong to it.
-    if (!emailMatchesCompany(email, company, config.companyDomains)) return res.status(400).json({ error: `This isn't a ${COMPANY_NAMES[company]} email. Use your ${COMPANY_NAMES[company]} work email, or choose your other company.` });
+    // The person picks their company; their work email has to belong to it. The Super Admin, which shows
+    // both companies, signs in without picking one.
+    const neutral = company === 'joint';
+    if (!neutral && !emailMatchesCompany(email, company, config.companyDomains)) return res.status(400).json({ error: `This isn't a ${COMPANY_NAMES[company]} email. Use your ${COMPANY_NAMES[company]} work email, or choose your other company.` });
     const user = await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email);
     const valid = await verifyPassword(password, user?.password_hash || dummyHash);
     if (!user || !user.active || !valid) return res.status(401).json({ error: 'Email or password is incorrect.' });
     // A password reset or account removal during hashing must also invalidate this login.
     const current = await db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
     if (!current?.active || current.password_hash !== user.password_hash) return res.status(401).json({ error: 'Email or password is incorrect.' });
+    if (neutral && current.role !== 'admin') return res.status(400).json({ error: 'Choose your company to sign in. The company-neutral sign-in is only for the Super Admin.' });
     // Their workspace opens in the company they signed in as.
-    if (current.company !== company) {
+    if (!neutral && current.company !== company) {
       await db.prepare('UPDATE users SET company=?,updated_at=? WHERE id=?').run(company, now(), current.id);
       await audit(db, current, 'set company', 'user', current.id, current.name, { company: current.company }, { company });
       current.company = company;
@@ -133,15 +136,15 @@ export async function createApp(db, config) {
   app.put('/api/profile', async (req, res) => {
     const body = profileSchema.parse(req.body);
     if (body.managerEmail && body.managerEmail === req.user.email.toLowerCase()) fail(400, 'Your manager’s email can’t be your own.');
-    if (!emailMatchesCompany(req.user.email, body.company, config.companyDomains)) fail(400, `Your email isn't a ${COMPANY_NAMES[body.company]} email. Choose your own company.`);
+    if (req.user.role !== 'admin' && !emailMatchesCompany(req.user.email, body.company, config.companyDomains)) fail(400, `Your email isn't a ${COMPANY_NAMES[body.company]} email. Choose your own company.`);
     const leading = [...new Set(body.leading)];
     const working = [...new Set([...body.working, ...leading])];
     await transaction(db, async () => {
       const user = await db.prepare('SELECT * FROM users WHERE id=? FOR UPDATE').get(req.user.id);
       if (!user?.active) fail(403, 'Your account is disabled.');
-      // The Super Admin keeps only their name and phone: they aren't a person tasks are given to.
+      // The Super Admin keeps only a name: it isn't a person tasks are given to.
       if (user.role === 'admin' && !config.superAdminTasks) {
-        await db.prepare('UPDATE users SET name=?,phone=?,company=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, body.phone, body.company, now(), user.id);
+        await db.prepare('UPDATE users SET name=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, now(), user.id);
         await audit(db, user, 'updated profile', 'user', user.id, body.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
         return;
       }
@@ -156,7 +159,7 @@ export async function createApp(db, config) {
       }
       const role = user.role === 'viewer' ? 'assignee' : user.role;
       const at = now();
-      await db.prepare('UPDATE users SET name=?,phone=?,company=?,manager_email=?,owner_id=?,role=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, body.phone, body.company, body.managerEmail, ownerId, role, at, user.id);
+      await db.prepare('UPDATE users SET name=?,company=?,manager_email=?,owner_id=?,role=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, body.company, body.managerEmail, ownerId, role, at, user.id);
       await db.prepare('DELETE FROM project_members WHERE owner_id=?').run(ownerId);
       for (const id of working) await db.prepare('INSERT INTO project_members (project_id,owner_id,created_at) VALUES (?,?,?)').run(id, ownerId, at);
       const ledBefore = (await db.prepare('SELECT project_id FROM project_leads WHERE owner_id=?').all(ownerId)).map((row) => row.project_id);
@@ -172,7 +175,8 @@ export async function createApp(db, config) {
     if (req.user.role === 'admin' || req.user.profile_done !== 0) return next();
     res.status(403).json({ error: 'Finish your profile to continue.', code: 'PROFILE_REQUIRED' });
   });
-  const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), owners: await db.prepare('SELECT * FROM owners ORDER BY lower(name)').all() });
+  const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), // Each person's company comes from their login, so the Super Admin can show fabrIQ and MTV side by side.
+    owners: (await db.prepare("SELECT o.*, (SELECT u.company FROM users u WHERE u.owner_id=o.id AND u.active=1 ORDER BY u.created_at LIMIT 1) AS company FROM owners o ORDER BY lower(o.name)").all()).map(({ company, ...owner }) => ({ ...owner, company: company || '' })) });
   app.get('/api/tracker', async (req, res) => {
     let tasks = await allTasks(db);
     let { departments, owners } = await catalog();

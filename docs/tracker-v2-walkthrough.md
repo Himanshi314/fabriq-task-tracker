@@ -317,3 +317,10 @@ from a newer version, rather than risk damaging it.
 - It still adds projects, sees everything, manages logins, exports reports, and archives or parks tasks.
 - **"Your asks"** (everyone else) is the list of tasks you gave to someone that they haven't accepted yet. They accept with a committed date or decline with a reason; you can withdraw or resend.
 - `SUPER_ADMIN_TASKS=true` (config `superAdminTasks`) restores the old behaviour. Only Vidhan's original test suites and port 3002 of the browser-test server use it.
+
+## 17. Company-neutral Super Admin, fabrIQ tagline, no phone (added 14 Dec 2026)
+
+- **Super Admin sign-in** link on the login page: no company picker; sends `company: 'joint'`, which the server accepts only for admin accounts. The Super Admin's workspace uses the joint look (`html[data-company="joint"]`): the fabrIQ × MTV logo pair and a split green/navy strip.
+- **Sidebar can be hidden** (toggle top-left of the top bar). It starts hidden for the Super Admin and is remembered per device; the page tabs take over navigation.
+- **Every fabrIQ logo carries "An Analog & MEIL JV"** underneath, including the PDF report header and footer.
+- **No phone number** anywhere (profile form, People directory). The `users.phone` column stays but is no longer written.

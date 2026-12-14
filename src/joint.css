@@ -1,0 +1,149 @@
+/* The Super Admin's company-wide view: fabrIQ and MEIL Tech Ventures together.
+   The two brands carry meaning here rather than decoration: the hero is split on the diagonal (as on the
+   login page and stall boards), each side shows that company's own numbers, and every key number shows how
+   it splits between the two. Brand motifs: fabrIQ's loop (rings) and MTV's dot-matrix globe (dots). */
+:root {
+  --j-forest: var(--fabriq); --j-mint: #4fbf8f; --j-navy: var(--mtv); --j-deep: var(--mtv-deep);
+  --j-cyan: var(--mtv-cyan); --j-aqua: #4fd1c5; --j-red: var(--mtv-red);
+}
+html[data-company="joint"] {
+  --canvas: #eef1f5; --accent: var(--j-aqua); --ink-soft: #5b6676;
+  --brand: var(--mtv); --brand-hover: var(--mtv-deep); --brand-tint: #e3ebf7; --brand-wash: #f2f5fb; --brand-line: #d5deea; --brand-focus: var(--mtv-cyan);
+  background: var(--canvas);
+}
+
+/* ---------- The company board (hero) ---------- */
+.company-board {
+  position: relative; isolation: isolate; overflow: hidden; border-radius: var(--card-radius, 20px);
+  margin-bottom: 18px; color: #fff; padding: 28px 30px 26px;
+  background: linear-gradient(112deg, var(--j-forest) 0 50%, var(--j-deep) 50% 100%);
+}
+/* fabrIQ's loop, bottom-left */
+.company-board::before {
+  content: ''; position: absolute; z-index: -1; width: 300px; height: 300px; left: -90px; bottom: -190px;
+  border: 30px solid rgba(255, 255, 255, .06); border-radius: 50%;
+  box-shadow: 0 0 0 46px rgba(255, 255, 255, .025);
+}
+/* MTV's dots, right edge */
+.company-board::after {
+  content: ''; position: absolute; z-index: -1; top: 0; right: 0; width: 40%; height: 100%;
+  background-image: radial-gradient(rgba(79, 209, 197, .5) 1.6px, transparent 1.9px); background-size: 14px 14px;
+  -webkit-mask-image: radial-gradient(circle at 100% 40%, #000 10%, transparent 70%); mask-image: radial-gradient(circle at 100% 40%, #000 10%, transparent 70%);
+}
+.board-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; }
+.board-top > div:first-child::before {
+  content: ''; display: block; width: 58px; height: 4px; border-radius: 2px; margin-bottom: 14px;
+  background: linear-gradient(90deg, #fff 0 62%, var(--j-red) 62%);
+}
+.company-board h1 { color: #fff; margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -.02em; }
+.company-board .greeting-sub { color: rgba(255, 255, 255, .78); margin: 6px 0 0; }
+.company-board .heading-actions .button { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .28); color: #fff; }
+.company-board .heading-actions .button:hover { background: rgba(255, 255, 255, .22); }
+
+.board-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.board-half {
+  all: unset; box-sizing: border-box; cursor: pointer; display: grid; gap: 14px; padding: 18px 20px; border-radius: 16px;
+  background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); color: #fff;
+  transition: transform .18s, background .18s, opacity .18s, box-shadow .18s;
+}
+.board-half:hover { background: rgba(255, 255, 255, .13); transform: translateY(-2px); }
+.board-half:focus-visible { outline: 3px solid var(--j-aqua); outline-offset: 2px; }
+.board-half.selected { background: rgba(255, 255, 255, .16); box-shadow: 0 0 0 2px #fff inset; }
+.company-board.focus-fabriq .board-half.mtv, .company-board.focus-mtv .board-half.fabriq { opacity: .45; }
+.board-logo { display: inline-flex; flex-direction: column; gap: 4px; line-height: 1; }
+.board-logo img { width: 112px; height: auto; display: block; }
+.board-logo small { font-size: 10.5px; font-weight: 600; color: rgba(255, 255, 255, .78); }
+.board-logo.mtv { flex-direction: row; align-items: center; gap: 10px; }
+.board-logo.mtv img { width: 38px; height: 38px; object-fit: contain; background: #fff; border-radius: 50%; padding: 3px; }
+.board-logo.mtv b { font-family: Sora, Outfit, sans-serif; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+.board-stats { display: flex; gap: 22px; font-size: 12px; color: rgba(255, 255, 255, .72); }
+.board-stats span { display: grid; gap: 3px; }
+.board-stats strong { font-size: 26px; font-weight: 500; color: #fff; letter-spacing: -.02em; line-height: 1; }
+.board-progress { display: flex; align-items: center; gap: 10px; font-size: 12px; color: rgba(255, 255, 255, .78); }
+.board-progress strong { color: #fff; font-size: 14px; }
+.board-progress-track { flex: 1; height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.board-progress-track span { display: block; height: 100%; border-radius: inherit; transition: width .4s; }
+.board-half.fabriq .board-progress-track span { background: var(--j-mint); }
+.board-half.mtv .board-progress-track span { background: var(--j-aqua); }
+
+/* ---------- fabrIQ vs MTV split under a number ---------- */
+.company-split { display: grid; gap: 6px; margin-top: 4px; }
+.company-split-bar { display: flex; gap: 2px; height: 6px; border-radius: 999px; overflow: hidden; background: #e6eaef; }
+.company-split-bar span { min-width: 0; }
+.company-split-bar .fabriq { background: var(--j-forest); }
+.company-split-bar .mtv { background: var(--j-cyan); }
+.company-split-bar .none { flex: 1; background: #e6eaef; }
+.company-split-legend { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-soft); white-space: nowrap; }
+.company-split-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.company-split-legend i.fabriq { background: var(--j-forest); }
+.company-split-legend i.mtv { background: var(--j-cyan); margin-left: 6px; }
+
+/* ---------- Overall progress: one row per company ---------- */
+.company-progress { display: grid; gap: 8px; margin-top: 14px; position: relative; }
+.company-progress > div { display: grid; grid-template-columns: 52px 1fr 40px; align-items: center; gap: 10px; font-size: 12px; color: rgba(255, 255, 255, .8); }
+.company-progress strong { color: #fff; text-align: right; font-size: 13px; }
+.company-progress-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.company-progress-track span { display: block; height: 100%; border-radius: inherit; }
+.company-progress .fabriq .company-progress-track span { background: var(--j-mint); }
+.company-progress .mtv .company-progress-track span { background: var(--j-aqua); }
+
+/* ---------- Quieter touches on the rest of the joint page ---------- */
+html[data-company="joint"] .completion-card { background: var(--mtv-deep); overflow: hidden; isolation: isolate; }
+html[data-company="joint"] .completion-card::after {
+  content: ''; position: absolute; z-index: -1; right: -20px; top: -20px; width: 150px; height: 110px;
+  background-image: radial-gradient(rgba(79, 209, 197, .3) 1.5px, transparent 1.8px); background-size: 12px 12px;
+}
+html[data-company="joint"] .stat-tile:nth-child(odd) .stat-icon { background: var(--j-forest); color: #fff; }
+html[data-company="joint"] .stat-tile:nth-child(even) .stat-icon { background: var(--j-navy); color: #fff; }
+html[data-company="joint"] .stat-tile:nth-child(3) .stat-icon { background: #fdecea; color: #c2410c; }
+html[data-company="joint"] .bar-fill { background: var(--j-cyan); opacity: .7; }
+html[data-company="joint"] .week-bar.today .bar-fill { background: var(--j-navy); opacity: 1; }
+html[data-company="joint"] .status-card { border-top: 3px solid var(--status-colour, var(--brand-line)); }
+html[data-company="joint"] .status-card.todo { --status-colour: #8b96a8; }
+html[data-company="joint"] .status-card.progress { --status-colour: var(--j-cyan); }
+html[data-company="joint"] .status-card.blocked { --status-colour: #e5372c; }
+html[data-company="joint"] .status-card.waiting { --status-colour: #d98a00; }
+html[data-company="joint"] .status-card.done { --status-colour: var(--j-mint); }
+html[data-company="joint"] .status-card.selected { box-shadow: inset 0 0 0 2px var(--status-colour); }
+html[data-company="joint"] .app-shell .page-tabs button.active, html[data-company="joint"] .department-tabs button.active { background: var(--j-navy); color: #fff; }
+html[data-company="joint"] .setup-card { border: 2px dashed var(--j-cyan); }
+/* Page titles carry the joint accent: fabrIQ forest, MTV navy, MTV red */
+html[data-company="joint"] .page-panel-head h1::before {
+  content: ''; display: block; width: 58px; height: 4px; border-radius: 2px; margin-bottom: 12px;
+  background: linear-gradient(90deg, var(--j-forest) 0 45%, var(--j-navy) 45% 80%, var(--j-red) 80%);
+}
+/* Directory cards show which company each person is from */
+html[data-company="joint"] .person-card { border-top: 3px solid var(--j-forest); }
+html[data-company="joint"] .person-card:has(.person-avatar.mtv) { border-top-color: var(--j-navy); }
+
+@media (max-width: 900px), (max-height: 520px) {
+  .company-board { padding: 22px 18px; }
+  .company-board h1 { font-size: 28px; }
+  .board-top { flex-direction: column; margin-bottom: 16px; }
+  .board-halves { grid-template-columns: 1fr; }
+  .company-board { background: linear-gradient(160deg, var(--j-forest) 0 50%, var(--j-deep) 50% 100%); }
+  .board-stats { gap: 16px; }
+  .board-stats strong { font-size: 22px; }
+}
+
+/* No top bar for the Super Admin: menu button, pages, search and account sit in one row. */
+.super-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.super-bar .sidebar-toggle { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: grid; place-items: center; cursor: pointer; color: var(--ink); }
+.super-bar .sidebar-toggle:hover { background: var(--brand-tint); }
+.app-shell .super-bar .page-tabs { display: flex; gap: 6px; margin: 0; overflow-x: auto; flex: none; }
+.app-shell .super-bar .page-tabs button { border: 0; background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 10px 16px; font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.app-shell .super-bar .page-tabs button.active { background: var(--j-navy); color: #fff; }
+.super-bar .topbar-search { flex: 1; min-width: 160px; max-width: none; margin: 0; display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; height: 40px; color: var(--ink-soft); }
+.super-bar .topbar-search input { border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; width: 100%; color: var(--ink); }
+.super-bar .topbar-search:focus-within { border-color: var(--j-cyan); box-shadow: 0 0 0 3px rgba(0, 160, 200, .15); }
+.super-bar .account-menu { flex: none; position: relative; }
+.super-bar .account-menu summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 3px; height: 40px; box-sizing: border-box; }
+.super-bar .account-menu summary::-webkit-details-marker { display: none; }
+.super-bar .account-menu .avatar { background: linear-gradient(135deg, var(--j-forest) 0 50%, var(--j-navy) 50%); color: #fff; }
+.super-bar .account-menu .account-name { display: none; }
+.super-bar .account-dropdown { right: 0; left: auto; z-index: 30; }
+@media (max-width: 760px) {
+  .super-bar { flex-wrap: wrap; }
+  .super-bar .topbar-search { order: 5; flex-basis: 100%; }
+  .app-shell .super-bar .page-tabs { flex: 1; }
+}

@@ -55,13 +55,21 @@ describe('Super Admin is a view, not an assigner', () => {
     assert.equal((await admin.send('post', `/api/tasks/${task.id}/park`, { version: task.version })).status, 200);
   });
 
-  test('the Super Admin’s details are name and phone only, so nobody can give them tasks', async () => {
+  test('the Super Admin’s details are just a name, so nobody can give them tasks', async () => {
     const saved = await admin.send('put', '/api/profile', { name: 'Company Dashboard', phone: '+91 90000 00009', company: 'fabriq', managerEmail: '', working: [], leading: [] });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     assert.equal(saved.body.user.name, 'Company Dashboard');
-    assert.equal(saved.body.user.phone, '+91 90000 00009');
     assert.equal(saved.body.user.ownerId, '');
     const owners = (await member.agent.get('/api/tracker')).body.owners.map((item) => item.name);
     assert.ok(!owners.includes('Company Dashboard'));
+  });
+
+  test('only the Super Admin can sign in without choosing a company', async () => {
+    const neutral = (email, password) => request(app).post('/api/auth/login').send({ company: 'joint', email, password });
+    assert.equal((await neutral('boss@example.com', 'Super admin rule 2026! new')).status, 200);
+    const refused = await neutral('member@example.com', 'Ravi Member password 2026!');
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /only for the Super Admin/);
+    assert.equal((await neutral('boss@example.com', 'wrong password')).status, 401);
   });
 });
