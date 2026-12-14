@@ -6,8 +6,8 @@ import Modal from './Modal.jsx';
 export function Brand({ large = false, company }) {
   // Inside the workspace: the person's own company logo, colour version on the white top bar.
   if (company === 'mtv') return <div className="brand company-brand mtv"><img src="/brand/mtv-symbol-colour.png" alt="" /><span>MEIL Tech Ventures</span></div>;
-  // The Super Admin's company-wide view shows both companies together.
-  if (company === 'joint') return <div className="brand company-brand joint-brand"><span className="fabriq-lockup"><img src="/brand/fabriq-wordmark-forest.svg" alt="fabrIQ" /><small>An Analog &amp; MEIL JV</small></span><span className="pair-x" aria-hidden="true">×</span><img className="joint-mtv" src="/brand/mtv-symbol-colour.png" alt="MEIL Tech Ventures" /><span className="joint-mtv-name">MEIL Tech Ventures</span></div>;
+  // The Super Admin's company-wide view shows no combined logo (the board itself shows both companies).
+  if (company === 'joint') return null;
   if (company === 'fabriq') return <div className="brand company-brand fabriq"><span className="fabriq-lockup"><img src="/brand/fabriq-wordmark-forest.svg" alt="fabrIQ" /><small>An Analog &amp; MEIL JV</small></span></div>;
   return <div className={`brand ${large ? 'large' : ''}`}><img src="/fabriq-logo.png" alt="fabrIQ — An Analog & MEIL JV" width="8000" height="2958" /></div>;
 }
@@ -51,7 +51,7 @@ export function Login({ onLogin, notice }) {
         <div className="login-points"><span><i><Check size={15} /></i>Both companies, side by side</span><span><i><Check size={15} /></i>Your workspace in your company’s colours</span><span><i><Check size={15} /></i>Clear owners, clear next steps</span></div>
       </div>
     </section>
-    <section className="login-form-side"><div className="login-card"><div className="brand-pair" aria-hidden="true"><span className="fabriq-lockup"><img src="/brand/fabriq-wordmark-forest.svg" alt="" className="pair-fabriq" /><small>An Analog &amp; MEIL JV</small></span><span className="pair-x">×</span><img src="/brand/mtv-symbol-colour.png" alt="" className="pair-mtv" /><span className="pair-mtv-name">MEIL Tech Ventures</span></div><h2>{superAdmin ? 'Super Admin sign-in' : signup ? 'Create your account' : 'Welcome back'}</h2><p>{superAdmin ? 'The company-wide view of fabrIQ and MEIL Tech Ventures.' : signup ? 'Choose your company and use your work email. You’ll add your details next.' : 'Choose your company, then sign in with your work email.'}</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
+    <section className="login-form-side"><div className="login-card"><h2>{superAdmin ? 'Super Admin sign-in' : signup ? 'Create your account' : 'Welcome back'}</h2><p>{superAdmin ? 'The company-wide view of fabrIQ and MEIL Tech Ventures.' : signup ? 'Choose your company and use your work email. You’ll add your details next.' : 'Choose your company, then sign in with your work email.'}</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
       {!superAdmin && <fieldset className="company-choice"><legend>Your company</legend>
         {[['fabriq', 'fabrIQ'], ['mtv', 'MEIL Tech Ventures']].map(([value, label]) => <label key={value} className={`company-option ${value} ${company === value ? 'selected' : ''}`}><input type="radio" name="company" value={value} aria-label={label} checked={company === value} onChange={() => { setCompany(value); setError(''); }} required />
           {value === 'fabriq' ? <span className="option-logo"><img className="fabriq-mark" src="/brand/fabriq-wordmark-forest.svg" alt="" /><small>An Analog &amp; MEIL JV</small></span> : <span className="option-logo"><img className="mtv-mark" src="/brand/mtv-symbol-colour.png" alt="" /><b>MEIL Tech<br />Ventures</b></span>}

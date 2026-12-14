@@ -4,10 +4,13 @@ import { openDatabase, transaction, audit, now } from '../server/database.js';
 import { hashPassword } from '../server/security.js';
 
 const email = process.argv[2];
-if (!email) throw new Error('Usage: npm run user:reset -- you@example.com');
+if (!email) throw new Error('Usage: npm run user:reset -- you@example.com   (or --admin for the Super Admin)');
 const db = await openDatabase(readConfig());
 try {
-  const user = await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email);
+  // --admin resets the active Super Admin, for when its email is forgotten too.
+  const user = email === '--admin'
+    ? await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 ORDER BY created_at LIMIT 1").get()
+    : await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email);
   if (!user) throw new Error('Account not found.');
   const password = randomBytes(18).toString('base64url');
   const hash = await hashPassword(password);
