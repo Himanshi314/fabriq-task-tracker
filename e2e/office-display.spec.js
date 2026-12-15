@@ -20,7 +20,21 @@ test('the office display shows the board and nothing to change', async ({ browse
   await page.getByRole('heading', { name: 'Workspace Overview' }).waitFor(); await page.waitForTimeout(800);
   await expect(page.getByRole('button', { name: 'Add Task' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Excel CSV' })).toHaveCount(0);
-  await expect(page.locator('.task-section')).toHaveCount(0);
+  // The whole Super Admin view, read-only: every task listed, nothing that changes one.
+  const list = page.locator('.task-section');
+  await expect(list.getByRole('heading', { name: /^All Tasks/ })).toBeVisible();
+  await expect(list.locator('.task-row').first()).toBeVisible();
+  expect(await list.locator('.task-row').count()).toBeGreaterThan(0);
+  await expect(list.locator('select:not([disabled])').filter({ has: page.locator('option[value="Done"]') })).toHaveCount(0);
+  await expect(list.getByRole('button', { name: /^(Edit|Update|Delete|Archive|Restore|Park|Bring back|Add who|Pick|Unpick) / })).toHaveCount(0);
+  // It can still look around: fold everyone, switch to projects, open a task.
+  await list.getByRole('button', { name: 'Collapse All' }).click();
+  await list.getByRole('button', { name: 'Expand All' }).click();
+  await list.getByRole('button', { name: 'Projects', exact: true }).click();
+  await list.locator('.task-title').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'People Directory' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
   // The activity log opens read-only, with no workspace settings.
   await page.getByRole('button', { name: 'Activity Log' }).click();

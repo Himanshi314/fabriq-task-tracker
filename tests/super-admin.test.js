@@ -133,4 +133,18 @@ describe('Super Admins, Admins and members', () => {
     assert.ok(log.body.entries.every((entry) => ['task', 'project'].includes(entry.entityType)));
     assert.equal((await send('post', '/api/auth/logout')).status, 204);
   });
+
+  test('a signed-up account turned into the office display stops being a person', async () => {
+    const screen = await signUp('tv@example.com', 'Lobby Screen', { managerEmail: 'boss@example.com' });
+    const users = (await admin.agent.get('/api/users')).body.users;
+    const account = users.find((item) => item.email === 'tv@example.com');
+    const changed = await admin.send('patch', `/api/users/${account.id}`, { role: 'display' });
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    assert.equal(changed.body.user.role, 'display');
+    assert.equal(changed.body.user.ownerId, '');
+    assert.equal(changed.body.user.managerEmail, '');
+    const tracker = (await admin.agent.get('/api/tracker')).body;
+    assert.ok(!tracker.owners.some((owner) => owner.id === screen.ownerId), 'nobody can assign tasks to the screen');
+    assert.ok(!(await admin.agent.get('/api/people')).body.people.some((person) => person.email === 'tv@example.com'));
+  });
 });

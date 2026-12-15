@@ -646,7 +646,8 @@ export async function createApp(db, config) {
     const tasks = await db.prepare(`SELECT t.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM tasks t WHERE t.archived_at IS NULL AND t.owner_id IS NOT NULL
       UNION ALL SELECT tp.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM task_partners tp JOIN tasks t ON t.id=tp.task_id WHERE t.archived_at IS NULL`).all();
     const today = todayIn(config.timezone);
-    res.json({ people: users.map((u) => {
+    // The office display is a screen, not a person, so it isn't listed.
+    res.json({ people: users.filter((u) => u.role !== 'display').map((u) => {
       const mine = tasks.filter((t) => u.owner_id && t.owner_id === u.owner_id);
       const manager = u.manager_email ? byEmail.get(u.manager_email.toLowerCase()) : null;
       return {
@@ -686,9 +687,20 @@ export async function createApp(db, config) {
       const active = patch.active === undefined ? user.active : Number(patch.active);
       if (user.id === req.user.id && (!active || role !== 'admin')) fail(400, 'You cannot remove your own Super Admin access.');
       if (user.role === 'admin' && user.active && (!active || role !== 'admin') && (await db.prepare("SELECT count(*) AS count FROM users WHERE role='admin' AND active=1").get()).count <= 1) fail(409, 'Keep at least one active Super Admin.');
-      const ownerId = ['assignee', 'coordinator'].includes(role) ? await assigneeOwner(req.user, patch.ownerId || user.owner_id, patch.name ?? user.name)
+      // The office display is a screen, not a person: it is unlinked from any person and their details.
+      const ownerId = role === 'display' ? null : ['assignee', 'coordinator'].includes(role) ? await assigneeOwner(req.user, patch.ownerId || user.owner_id, patch.name ?? user.name)
         : patch.ownerId === undefined ? user.owner_id : await linkedOwner(patch.ownerId);
       await db.prepare('UPDATE users SET name=?,role=?,owner_id=?,active=?,updated_at=? WHERE id=?').run(patch.name ?? user.name, role, ownerId, active, now(), user.id);
+      if (role === 'display') {
+        await db.prepare("UPDATE users SET manager_email='',profile_done=1 WHERE id=?").run(user.id);
+        // The person it was linked to goes too, unless tasks, waiting-on notes or another login still name them.
+        const old = user.owner_id;
+        const used = old && (await db.prepare('SELECT 1 FROM tasks WHERE owner_id=? UNION ALL SELECT 1 FROM task_partners WHERE owner_id=? UNION ALL SELECT 1 FROM task_dependencies WHERE waiting_on=? UNION ALL SELECT 1 FROM users WHERE owner_id=? LIMIT 1').get(old, old, old, old));
+        if (old && !used) {
+          for (const table of ['project_members', 'project_leads', 'daily_picks']) await db.prepare(`DELETE FROM ${table} WHERE owner_id=?`).run(old);
+          await db.prepare('DELETE FROM owners WHERE id=?').run(old);
+        }
+      }
       if (role !== user.role || active !== user.active || ownerId !== user.owner_id) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
       await audit(db, req.user, 'updated', 'user', user.id, patch.name ?? user.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
     });

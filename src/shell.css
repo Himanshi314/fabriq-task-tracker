@@ -340,11 +340,8 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 }
 /* Office display: the board alone, nothing to click, sized for a wall screen. */
 .display-mode .sidebar { display: none; }
-.display-bar { justify-content: space-between; }
 .display-live { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--muted, #5b6472); }
 .display-actions { display: inline-flex; gap: 8px; }
-.display-mode .overview-page .aging-band, .display-mode .overview-page .link-button { cursor: default; }
-.display-mode .overview-page .status-card-hint, .display-mode .overview-page .attention-band button svg { display: none; }
 /* Collapse All / Expand All sits beside Add Task. */
 .section-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 /* Progress row, compact: the number and its gauge (or company bars) side by side, slimmer status cards. */
@@ -366,3 +363,4 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .workstream.folded > .workstream-heading { margin-bottom: 0; }
 .workstream-heading .person-fold { width: 32px; height: 32px; }
 .workstream.folded + .workstream.folded { margin-top: -13px; }
+.display-bar .display-live { white-space: nowrap; }
