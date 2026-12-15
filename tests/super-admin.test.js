@@ -126,6 +126,11 @@ describe('Super Admins, Admins and members', () => {
       assert.match(refused.body.error, /view-only/);
     }
     assert.equal((await agent.get('/api/users')).status, 403);
+    // Its activity log follows the board: every task and project change, no account changes.
+    const log = await agent.get('/api/audit');
+    assert.equal(log.status, 200);
+    assert.ok(log.body.entries.some((entry) => entry.entityType === 'task'));
+    assert.ok(log.body.entries.every((entry) => ['task', 'project'].includes(entry.entityType)));
     assert.equal((await send('post', '/api/auth/logout')).status, 204);
   });
 });

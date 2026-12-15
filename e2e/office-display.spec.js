@@ -22,4 +22,8 @@ test('the office display shows the board and nothing to change', async ({ browse
   await expect(page.getByRole('button', { name: 'Excel CSV' })).toHaveCount(0);
   await expect(page.locator('.task-section')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Log Out' })).toBeVisible();
+  // The activity log opens read-only, with no workspace settings.
+  await page.getByRole('button', { name: 'Activity Log' }).click();
+  await expect(page.getByRole('dialog', { name: 'Activity Log' })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /Access|Departments/ })).toHaveCount(0);
 });

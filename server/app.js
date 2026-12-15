@@ -711,11 +711,12 @@ export async function createApp(db, config) {
   });
   // Super Admins see the whole log. Everyone else sees what touched their own work: tasks given to them, shared
   // with them, asked by them or their team's, their projects, their own account, and what they did themselves.
+  // The office display shows every task and project change, like its board, but no account changes.
   app.get('/api/audit', async (req, res) => {
-    if (req.user.role === 'display') fail(403, 'The office display is view-only.');
     const before = req.query.before ? z.coerce.number().int().positive().max(2147483647).parse(req.query.before) : 2147483647;
     let rows;
     if (req.user.role === 'admin') rows = await db.prepare('SELECT * FROM audit_log WHERE id<? ORDER BY id DESC LIMIT 51').all(before);
+    else if (req.user.role === 'display') rows = await db.prepare("SELECT * FROM audit_log WHERE id<? AND entity_type IN ('task','project') ORDER BY id DESC LIMIT 51").all(before);
     else {
       const me = req.user.owner_id || null;
       const team = new Set((await db.prepare("SELECT owner_id FROM users WHERE active=1 AND owner_id IS NOT NULL AND manager_email<>'' AND lower(manager_email)=lower(?)").all(req.user.email)).map((row) => row.owner_id));

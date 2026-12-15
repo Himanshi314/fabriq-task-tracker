@@ -13,6 +13,7 @@ export default function Settings({ initialTab, user, data, onRefresh, onClose, o
   const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
   // Everyone else only has their own activity here; workspace settings are the Super Admin's.
+  if (user.role === 'display') return <Modal wide title="Activity Log" subtitle="Task and project changes across fabrIQ and MEIL Tech Ventures." onClose={onClose}><ActivityLog workspace /></Modal>;
   if (user.role !== 'admin') return <Modal wide title="Activity Log" subtitle="Changes to your tasks, your projects and your account." onClose={onClose}><ActivityLog own /></Modal>;
   return <Modal wide title="Workspace settings" subtitle="Manage the people and details behind the work." onClose={onClose} busy={busy}><nav className="settings-tabs" aria-label="Workspace settings">{[['catalog', 'Departments & people', SlidersHorizontal], ['users', 'Access', UsersRound], ['activity', 'Activity log', Activity]].map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)} disabled={busy}><Icon size={15} />{label}</button>)}</nav>
     {tab === 'catalog' && <Catalog data={data} onRefresh={onRefresh} busy={busy} setBusy={setBusy} onToast={onToast} />}
@@ -90,7 +91,7 @@ function UserAccess({ currentUser, owners, onRefresh, busy, setBusy, onToast }) 
   </div>;
 }
 
-function ActivityLog({ own = false }) {
+function ActivityLog({ own = false, workspace = false }) {
   const [entries, setEntries] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -102,7 +103,7 @@ function ActivityLog({ own = false }) {
     finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
-  return <div className="activity-panel"><h3>A record of the work</h3><p className="muted">{own ? 'Every change to tasks you work on, asked for or own, your projects and your account, newest first.' : 'Task changes, account updates and password resets are recorded here.'}</p>{error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load()}>Retry</button></div>}<div className="activity-list">{entries.map((entry) => <details key={entry.id} className="activity-entry"><summary><span className="activity-dot" /><span><strong>{entry.actor}</strong> {entry.action} <strong>{entry.entityName}</strong><small>{entry.entityType} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></span></summary><AuditDetails entry={entry} /></details>)}</div>{loading && <p className="muted">Loading activity…</p>}{!loading && !error && !entries.length && <p className="muted">No activity yet.</p>}{hasMore && <button className="button small" onClick={() => load(entries.at(-1)?.id)} disabled={loading}>Load older activity</button>}</div>;
+  return <div className="activity-panel"><h3>A record of the work</h3><p className="muted">{workspace ? 'Every task and project change, newest first.' : own ? 'Every change to tasks you work on, asked for or own, your projects and your account, newest first.' : 'Task changes, account updates and password resets are recorded here.'}</p>{error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load()}>Retry</button></div>}<div className="activity-list">{entries.map((entry) => <details key={entry.id} className="activity-entry"><summary><span className="activity-dot" /><span><strong>{entry.actor}</strong> {entry.action} <strong>{entry.entityName}</strong><small>{entry.entityType} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></span></summary><AuditDetails entry={entry} /></details>)}</div>{loading && <p className="muted">Loading activity…</p>}{!loading && !error && !entries.length && <p className="muted">No activity yet.</p>}{hasMore && <button className="button small" onClick={() => load(entries.at(-1)?.id)} disabled={loading}>Load older activity</button>}</div>;
 }
 
 function AuditDetails({ entry }) {
