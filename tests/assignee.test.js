@@ -197,6 +197,8 @@ test('an existing version 1 database upgrades with its accounts intact', async (
     local = await openDatabase(dbConfig);
     // Rebuild the original version 1 users and tasks table shapes.
     await local.exec(`
+      DELETE FROM schema_migrations WHERE version=13;
+      DELETE FROM schema_migrations WHERE version=14;
       ALTER TABLE tasks DROP COLUMN parked_at;
       ALTER TABLE tasks DROP COLUMN parked_by;
       DELETE FROM schema_migrations WHERE version=12;
@@ -245,7 +247,7 @@ test('an existing version 1 database upgrades with its accounts intact', async (
     await bootstrapAdmin(local, { name: 'HR Admin', email: 'hr@example.com', password: adminPassword });
     await local.close();
     local = await openDatabase(dbConfig);
-    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }]);
+    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }]);
     const user = await local.prepare("SELECT * FROM users WHERE email='hr@example.com'").get();
     assert.equal(user.role, 'admin');
     assert.equal(user.owner_id, null);

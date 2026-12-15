@@ -12,7 +12,7 @@ try {
     ? await db.prepare("SELECT * FROM users WHERE role='admin' AND active=1 ORDER BY created_at LIMIT 1").get()
     : await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email);
   if (!user) throw new Error('Account not found.');
-  const password = randomBytes(18).toString('base64url');
+  const password = `${randomBytes(18).toString('base64url')}#7a`; // always has a letter, number and symbol
   const hash = await hashPassword(password);
   await transaction(db, async () => {
     await db.prepare('UPDATE users SET password_hash=?,must_change_password=1,updated_at=? WHERE id=?').run(hash, now(), user.id);

@@ -7,7 +7,7 @@ import { bootstrapAdmin } from '../server/security.js';
 import { createApp } from '../server/app.js';
 import handler from '../api/index.js';
 
-const password = 'Production simulation initial password!';
+const password = 'Production simulation initial password 7!';
 const origin = 'https://tracker.example.com';
 const config = { production: true, appOrigin: origin, timezone: 'Asia/Kolkata', trustProxy: 1 };
 
@@ -24,7 +24,7 @@ test('production enforces Secure cookies, strict origins, CSRF and security head
     assert.match(login.headers['strict-transport-security'], /max-age=/);
     assert.equal(login.headers['x-frame-options'], 'SAMEORIGIN');
     const changed = await request(app).post('/api/auth/password').set('Cookie', cookie).set('Origin', origin).set('X-CSRF-Token', login.body.csrfToken)
-      .send({ currentPassword: password, newPassword: 'Production changed password phrase!' });
+      .send({ currentPassword: password, newPassword: 'Production changed password phrase 7!' });
     assert.equal(changed.status, 200);
     const auth = changed.headers['set-cookie'][0].split(';')[0];
     for (const other of ['http://tracker.example.com', 'https://attacker.example', 'http://localhost:5173', 'https://tracker.example.com.attacker.example']) {
@@ -118,7 +118,7 @@ test('multiple PostgreSQL cold starts stay free of reference data and create onl
     const login = await request(app).post('/api/auth/login').set('Origin', origin).send({ company: 'fabriq', email: 'shashi@example.com', password });
     assert.equal(login.status, 200); assert.equal(login.body.user.mustChangePassword, true);
     const changed = await request(app).post('/api/auth/password').set('Origin', origin).set('Cookie', login.headers['set-cookie'][0].split(';')[0])
-      .set('X-CSRF-Token', login.body.csrfToken).send({ currentPassword: password, newPassword: 'Clean production password phrase!' });
+      .set('X-CSRF-Token', login.body.csrfToken).send({ currentPassword: password, newPassword: 'Clean production password phrase 7!' });
     assert.equal(changed.status, 200);
     const cookie = changed.headers['set-cookie'][0].split(';')[0];
     const tracker = await request(app).get('/api/tracker').set('Cookie', cookie);
@@ -152,7 +152,7 @@ test('the Vercel function retries failed initialization and serves concurrent re
     assert.equal(login.status, 200); assert.equal(login.body.user.name, 'Shashi'); assert.equal(login.body.user.mustChangePassword, true);
     const auth = login.headers['set-cookie'][0].split(';')[0];
     const changed = await request(server).post('/api/auth/password').set('Cookie', auth).set('Origin', origin).set('X-CSRF-Token', login.body.csrfToken)
-      .send({ currentPassword: password, newPassword: 'Serverless changed password phrase!' });
+      .send({ currentPassword: password, newPassword: 'Serverless changed password phrase 7!' });
     assert.equal(changed.status, 200);
     const signedIn = changed.headers['set-cookie'][0].split(';')[0];
     const tracker = await request(server).get('/api/tracker?path=tracker').set('Cookie', signedIn);

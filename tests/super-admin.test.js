@@ -5,22 +5,30 @@ import { createApp } from '../server/app.js';
 import { bootstrapAdmin } from '../server/security.js';
 import { openTestDatabase } from './helpers.js';
 
-// The Super Admin is the company-wide view shown on a shared screen: it sees everything and adds projects,
-// but people give each other tasks from their own accounts.
+// Who can do what:
+// - Super Admins (a couple of people): full control over everyone's data, and the only ones who delete.
+// - Admins (stored as "coordinator"): add the company's projects and departments; otherwise regular members.
+// - Members: give and share tasks with anyone; a project's owners run that project's tasks.
 const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0 };
 let db, app;
+async function signIn(email, password) {
+  const agent = request.agent(app);
+  const session = await agent.post('/api/auth/login').send({ company: 'fabriq', email, password });
+  assert.equal(session.status, 200, JSON.stringify(session.body));
+  return { agent, send: (method, path, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send(body) };
+}
 async function signUp(email, name, extra = {}) {
   const agent = request.agent(app);
   const session = await agent.post('/api/auth/signup').send({ company: 'fabriq', email, password: `${name} password 2026!` });
   assert.equal(session.status, 201, JSON.stringify(session.body));
   const send = (method, path, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send(body);
-  const profile = await send('put', '/api/profile', { name, phone: '+91 90000 00000', company: 'fabriq', managerEmail: '', working: [], leading: [], ...extra });
+  const profile = await send('put', '/api/profile', { name, company: 'fabriq', managerEmail: '', working: [], leading: [], ...extra });
   assert.equal(profile.status, 200, JSON.stringify(profile.body));
-  return { agent, send, ownerId: profile.body.user.ownerId };
+  return { agent, send, ownerId: profile.body.user.ownerId, userId: profile.body.user.id };
 }
 
-describe('Super Admin is a view, not an assigner', () => {
-  let admin, manager, member, departmentId;
+describe('Super Admins, Admins and members', () => {
+  let admin, coordinator, owner, member, departmentId;
   before(async () => {
     db = await openTestDatabase({ seedTasks: false });
     await bootstrapAdmin(db, { name: 'Super Admin', email: 'boss@example.com', password: 'Super admin rule 2026!' });
@@ -29,47 +37,95 @@ describe('Super Admin is a view, not an assigner', () => {
     let session = await agent.post('/api/auth/login').send({ company: 'fabriq', email: 'boss@example.com', password: 'Super admin rule 2026!' });
     session = await agent.post('/api/auth/password').set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send({ currentPassword: 'Super admin rule 2026!', newPassword: 'Super admin rule 2026! new' });
     admin = { agent, send: (method, path, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send(body) };
-    manager = await signUp('manager@example.com', 'Meena Manager');
-    member = await signUp('member@example.com', 'Ravi Member', { managerEmail: 'manager@example.com' });
+    coordinator = await signUp('coord@example.com', 'Kavya Admin');
+    owner = await signUp('owner@example.com', 'Meena Owner');
+    member = await signUp('member@example.com', 'Ravi Member', { managerEmail: 'owner@example.com' });
     departmentId = (await admin.agent.get('/api/tracker')).body.departments[0].id;
+    // A Super Admin makes Kavya an Admin; her sessions end, so she signs in again.
+    assert.equal((await admin.send('patch', `/api/users/${coordinator.userId}`, { role: 'coordinator' })).status, 200);
+    coordinator = { ...coordinator, ...await signIn('coord@example.com', 'Kavya Admin password 2026!') };
   });
   after(async () => db.close());
 
-  test('the Super Admin can’t create or assign tasks, but still adds projects and sees everything', async () => {
-    const draft = { title: 'From the big screen', departmentId, workstream: '', status: 'Not started', priority: 'Medium', ownerId: member.ownerId, assigned: '', due: '', notes: '' };
-    const refused = await admin.send('post', '/api/tasks', draft);
-    assert.equal(refused.status, 403);
-    assert.match(refused.body.error, /company-wide view/);
-    assert.equal((await admin.send('post', '/api/projects', { name: 'Arka' })).status, 201);
-
-    // A manager gives their team member a task; the Super Admin sees it but can't hand it to someone else.
-    const ask = await manager.send('post', '/api/tasks', { ...draft, title: 'Manager to member' });
-    assert.equal(ask.status, 201, JSON.stringify(ask.body));
+  test('Super Admins give tasks to anyone and are the only ones who delete', async () => {
+    const draft = { title: 'From the Super Admin', departmentId, workstream: '', status: 'Not started', priority: 'Medium', ownerId: member.ownerId, assigned: '', due: '', notes: '' };
+    const given = await admin.send('post', '/api/tasks', draft);
+    assert.equal(given.status, 201, JSON.stringify(given.body));
+    assert.equal(given.body.task.acceptance, 'pending');
     const seen = (await admin.agent.get('/api/tracker')).body;
-    assert.equal(seen.superAdminTasks, false);
-    const task = seen.tasks.find((item) => item.title === 'Manager to member');
-    assert.equal(task.assignedBy, 'Meena Manager');
-    assert.equal((await admin.send('patch', `/api/tasks/${task.id}`, { version: task.version, ownerId: manager.ownerId })).status, 403);
-    assert.equal((await admin.send('patch', `/api/tasks/${task.id}`, { version: task.version, partners: [manager.ownerId] })).status, 403);
-    // Other upkeep (archiving, parking) still works.
-    assert.equal((await admin.send('post', `/api/tasks/${task.id}/park`, { version: task.version })).status, 200);
+    assert.equal(seen.superAdminTasks, true);
+    // Only Super Admins delete, and every deletion is kept in the activity log.
+    const own = await member.send('post', '/api/tasks', { ...draft, title: 'Mine to delete?', ownerId: member.ownerId });
+    assert.equal((await member.send('delete', `/api/tasks/${own.body.task.id}`, { version: own.body.task.version })).status, 403);
+    assert.equal((await coordinator.send('delete', `/api/tasks/${own.body.task.id}`, { version: own.body.task.version })).status, 403);
+    assert.equal((await admin.send('delete', `/api/tasks/${own.body.task.id}`, { version: own.body.task.version })).status, 204);
+    const log = (await admin.agent.get('/api/audit')).body.entries || (await admin.agent.get('/api/audit')).body.items || [];
+    assert.ok(JSON.stringify(log).includes('Mine to delete?'));
   });
 
-  test('the Super Admin’s details are just a name, so nobody can give them tasks', async () => {
-    const saved = await admin.send('put', '/api/profile', { name: 'Company Dashboard', phone: '+91 90000 00009', company: 'fabriq', managerEmail: '', working: [], leading: [] });
-    assert.equal(saved.status, 200, JSON.stringify(saved.body));
-    assert.equal(saved.body.user.name, 'Company Dashboard');
-    assert.equal(saved.body.user.ownerId, '');
-    const owners = (await member.agent.get('/api/tracker')).body.owners.map((item) => item.name);
-    assert.ok(!owners.includes('Company Dashboard'));
+  test('Admins add projects and departments; members can’t', async () => {
+    assert.equal((await coordinator.send('post', '/api/projects', { name: 'Arka' })).status, 201);
+    assert.equal((await coordinator.send('post', '/api/departments', { name: 'Finance' })).status, 201);
+    assert.equal((await member.send('post', '/api/projects', { name: 'Side project' })).status, 403);
+    assert.equal((await member.send('post', '/api/departments', { name: 'Side team' })).status, 403);
+    // Adding a project doesn't make the Admin its owner; people choose that themselves.
+    const arka = (await coordinator.agent.get('/api/tracker')).body.projects.find((item) => item.name === 'Arka');
+    assert.deepEqual(arka.leads, []);
+    // Admins don't manage accounts or delete departments.
+    assert.equal((await coordinator.agent.get('/api/users')).status, 403);
+    const finance = (await coordinator.agent.get('/api/tracker')).body.departments.find((item) => item.name === 'Finance');
+    assert.equal((await coordinator.send('delete', `/api/departments/${finance.id}`)).status, 403);
+    // Admins still work like everyone else.
+    const task = await coordinator.send('post', '/api/tasks', { title: 'Admin gives a task', departmentId, workstream: '', status: 'Not started', priority: 'Low', ownerId: member.ownerId, assigned: '', due: '', notes: '' });
+    assert.equal(task.status, 201, JSON.stringify(task.body));
   });
 
-  test('only the Super Admin can sign in without choosing a company', async () => {
+  test('project owners transfer ownership; everyone sees the directory', async () => {
+    const arka = (await owner.agent.get('/api/tracker')).body.projects.find((item) => item.name === 'Arka');
+    assert.equal((await owner.send('post', `/api/projects/${arka.id}/lead`)).status, 200);
+    // Someone else can't hand over Meena's project; she can.
+    assert.equal((await member.send('post', `/api/projects/${arka.id}/transfer`, { fromOwnerId: owner.ownerId, toOwnerId: member.ownerId })).status, 403);
+    const moved = await owner.send('post', `/api/projects/${arka.id}/transfer`, { fromOwnerId: owner.ownerId, toOwnerId: member.ownerId });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.deepEqual(moved.body.project.leads.map((item) => item.ownerId), [member.ownerId]);
+    const people = await member.agent.get('/api/people');
+    assert.equal(people.status, 200);
+    assert.ok(people.body.people.some((person) => person.email === 'owner@example.com'));
+  });
+
+  test('only Super Admins can sign in without choosing a company', async () => {
     const neutral = (email, password) => request(app).post('/api/auth/login').send({ company: 'joint', email, password });
     assert.equal((await neutral('boss@example.com', 'Super admin rule 2026! new')).status, 200);
     const refused = await neutral('member@example.com', 'Ravi Member password 2026!');
     assert.equal(refused.status, 400);
-    assert.match(refused.body.error, /only for the Super Admin/);
+    assert.match(refused.body.error, /only for Super Admins/);
     assert.equal((await neutral('boss@example.com', 'wrong password')).status, 401);
+  });
+
+  test('the office display sees the whole board, stays signed in, and changes nothing', async () => {
+    const made = await admin.send('post', '/api/users', { name: 'Office Screen', email: 'screen@example.com', role: 'display', password: 'Office screen 2026!' });
+    assert.equal(made.status, 201, JSON.stringify(made.body));
+    const agent = request.agent(app);
+    let session = await agent.post('/api/auth/login').send({ company: 'joint', email: 'screen@example.com', password: 'Office screen 2026!' });
+    assert.equal(session.status, 200, JSON.stringify(session.body));
+    const cookie = session.headers['set-cookie'].join(';');
+    assert.match(cookie, /Max-Age=7776000/);
+    // The first sign-in still swaps the temporary password, then it only looks.
+    session = await agent.post('/api/auth/password').set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send({ currentPassword: 'Office screen 2026!', newPassword: 'Office screen 2027!' });
+    assert.equal(session.status, 200, JSON.stringify(session.body));
+    const send = (method, path, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', session.body.csrfToken).send(body);
+    const board = await agent.get('/api/tracker');
+    assert.equal(board.status, 200, JSON.stringify(board.body));
+    const all = await admin.agent.get('/api/tracker');
+    assert.equal(board.body.tasks.length, all.body.tasks.length);
+    assert.ok(board.body.tasks.length > 0);
+    const task = board.body.tasks[0];
+    for (const [method, path, body] of [['post', '/api/tasks', { title: 'Nope' }], ['patch', `/api/tasks/${task.id}`, { version: task.version, status: 'Done' }], ['post', '/api/projects', { name: 'Nope' }], ['put', '/api/profile', { name: 'Screen' }]]) {
+      const refused = await send(method, path, body);
+      assert.equal(refused.status, 403, `${method} ${path}`);
+      assert.match(refused.body.error, /view-only/);
+    }
+    assert.equal((await agent.get('/api/users')).status, 403);
+    assert.equal((await send('post', '/api/auth/logout')).status, 204);
   });
 });

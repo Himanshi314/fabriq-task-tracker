@@ -21,13 +21,13 @@ export default function App() {
     return () => { alive = false; window.removeEventListener('session-expired', expired); };
   }, []);
   // Everyone but the Super Admin fills their profile once, after their first sign-in.
-  const needsProfile = Boolean(user) && user.role !== 'admin' && user.profileDone === false;
+  const needsProfile = Boolean(user) && !['admin', 'display'].includes(user.role) && user.profileDone === false;
   // Phones scroll down to reach the sign-in form; open each new screen at its top instead of mid-page.
   const screen = loading || bootError ? 'boot' : !user ? 'login' : user.mustChangePassword ? 'password' : needsProfile ? 'profile' : 'tracker';
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   // The workspace takes the signed-in person's company brand (src/brand.css); sign-in stays joint.
   // The Super Admin is the company-wide view, so it takes the joint fabrIQ and MTV look.
-  const theme = user ? (user.role === 'admin' ? 'joint' : user.company) : '';
+  const theme = user ? (['admin', 'display'].includes(user.role) ? 'joint' : user.company) : '';
   useEffect(() => { if (theme) document.documentElement.dataset.company = theme; else delete document.documentElement.dataset.company; }, [theme]);
   async function logout() {
     try { await api('/auth/logout', { method: 'POST', body: {} }); }

@@ -147,3 +147,8 @@ html[data-company="joint"] .person-card:has(.person-avatar.mtv) { border-top-col
   .super-bar .topbar-search { order: 5; flex-basis: 100%; }
   .app-shell .super-bar .page-tabs { flex: 1; }
 }
+/* Without a top bar, the row itself keeps clear of notches and camera cutouts. */
+.workspace:has(> .super-bar) { border-top-width: env(safe-area-inset-top); }
+@media (max-width: 900px) {
+  .app-shell .super-bar .page-tabs { flex-wrap: wrap; overflow: visible; min-width: 0; }
+}

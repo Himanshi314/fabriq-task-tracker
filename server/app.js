@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { allTasks, getTask, allDependencies, getDependency, allProjects, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
-import { authenticate, requireAdmin, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
+import { authenticate, requireAdmin, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
 import { taskSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
 import { todayIn, emailMatchesCompany, companyForEmail } from './config.js';
 import { COMPANY_NAMES, WAITING } from '../shared/constants.js';
@@ -67,14 +67,14 @@ export async function createApp(db, config) {
     // A password reset or account removal during hashing must also invalidate this login.
     const current = await db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
     if (!current?.active || current.password_hash !== user.password_hash) return res.status(401).json({ error: 'Email or password is incorrect.' });
-    if (neutral && current.role !== 'admin') return res.status(400).json({ error: 'Choose your company to sign in. The company-neutral sign-in is only for the Super Admin.' });
+    if (neutral && !['admin', 'display'].includes(current.role)) return res.status(400).json({ error: 'Select your workspace to sign in. Signing in without a workspace is only for Super Admins.' });
     // Their workspace opens in the company they signed in as.
     if (!neutral && current.company !== company) {
       await db.prepare('UPDATE users SET company=?,updated_at=? WHERE id=?').run(company, now(), current.id);
       await audit(db, current, 'set company', 'user', current.id, current.name, { company: current.company }, { company });
       current.company = company;
     }
-    res.json(sessionPayload(current, await setSession(db, config, res, current.id)));
+    res.json(sessionPayload(current, await setSession(db, config, res, current.id, { long: current.role === 'display' })));
   });
 
   // Anyone with a work email of fabrIQ or MTV creates their own account, then fills their profile once.
@@ -118,10 +118,15 @@ export async function createApp(db, config) {
       await audit(db, req.user, 'changed password', 'user', req.user.id, req.user.name);
     });
     const user = await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
-    res.json(sessionPayload(user, await setSession(db, config, res, req.user.id)));
+    res.json(sessionPayload(user, await setSession(db, config, res, req.user.id, { long: user.role === 'display' })));
   });
 
   app.use('/api', requirePasswordChanged);
+  // The office display only looks: it reads the board and changes nothing.
+  app.use('/api', (req, res, next) => {
+    if (req.user.role !== 'display' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    res.status(403).json({ error: 'The office display is view-only.' });
+  });
   async function profileView(userId) {
     const user = await db.prepare('SELECT * FROM users WHERE id=?').get(userId);
     const owner = user.owner_id ? await db.prepare('SELECT name FROM owners WHERE id=?').get(user.owner_id) : null;
@@ -143,7 +148,7 @@ export async function createApp(db, config) {
       const user = await db.prepare('SELECT * FROM users WHERE id=? FOR UPDATE').get(req.user.id);
       if (!user?.active) fail(403, 'Your account is disabled.');
       // The Super Admin keeps only a name: it isn't a person tasks are given to.
-      if (user.role === 'admin' && !config.superAdminTasks) {
+      if (user.role === 'admin' && config.superAdminTasks === false) {
         await db.prepare('UPDATE users SET name=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, now(), user.id);
         await audit(db, user, 'updated profile', 'user', user.id, body.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
         return;
@@ -172,7 +177,7 @@ export async function createApp(db, config) {
   });
   // New sign-ups (and older accounts) fill their profile before anything else.
   app.use('/api', (req, res, next) => {
-    if (req.user.role === 'admin' || req.user.profile_done !== 0) return next();
+    if (['admin', 'display'].includes(req.user.role) || req.user.profile_done !== 0) return next();
     res.status(403).json({ error: 'Finish your profile to continue.', code: 'PROFILE_REQUIRED' });
   });
   const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), // Each person's company comes from their login, so the Super Admin can show fabrIQ and MTV side by side.
@@ -190,7 +195,7 @@ export async function createApp(db, config) {
     // Only HR admins see every task. Everyone else (assignees and viewers) sees the active tasks given to
     // them, the tasks they asked others to do, every task of the projects they lead, what those tasks wait
     // on, and what other people are waiting on them for.
-    if (req.user.role !== 'admin') {
+    if (!['admin', 'display'].includes(req.user.role)) {
       // A login not linked to a person has no tasks of its own (blank never matches blank).
       const me = req.user.owner_id || null;
       const led = new Set(me ? projects.filter((p) => p.leads.some((l) => l.ownerId === me)).map((p) => p.id) : []);
@@ -202,7 +207,7 @@ export async function createApp(db, config) {
       dueChanges = dueChanges.filter((item) => mine.has(item.taskId));
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, projects, team, superAdminTasks: Boolean(config.superAdminTasks), today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, projects, team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {
@@ -246,7 +251,7 @@ export async function createApp(db, config) {
   const viewOnly = 'The Super Admin account is the company-wide view, so it doesn’t create or assign tasks. People give each other tasks from their own accounts.';
   app.post('/api/tasks', async (req, res) => {
     const pre = await access(req);
-    if (pre.admin && !config.superAdminTasks) fail(403, viewOnly);
+    if (pre.admin && config.superAdminTasks === false) fail(403, viewOnly);
     if (!pre.admin && !pre.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks. Ask your HR admin to link it.');
     const task = taskSchema.parse(req.body);
     const id = randomUUID();
@@ -300,7 +305,7 @@ export async function createApp(db, config) {
       // Giving the task to someone new sends it to them to accept; the person who did that is now the asker.
       const reassigned = next.ownerId !== before.ownerId;
       const repartnered = [...new Set(next.partners || was.partners)].sort().join() !== [...was.partners].sort().join();
-      if (who.admin && !config.superAdminTasks && (reassigned || repartnered)) fail(403, viewOnly);
+      if (who.admin && config.superAdminTasks === false && (reassigned || repartnered)) fail(403, viewOnly);
       const assignedBy = reassigned ? (next.ownerId ? req.user.id : null) : locked.assigned_by;
       const acceptance = reassigned ? acceptanceFor(who, next.ownerId) : before.acceptance;
       // Once someone has committed to a date, it only moves with a reason, and every move is counted.
@@ -474,17 +479,15 @@ export async function createApp(db, config) {
     if (!who.ownerId) fail(409, 'Your account isn’t linked to a person yet. Ask your HR admin to link it under Access.');
     return who;
   }
-  // Only the Super Admin enters the company's projects; people then pick theirs on their profile.
-  app.post('/api/projects', requireAdmin, async (req, res) => {
+  // Super Admins and Admins enter the company's projects; people then pick theirs on their profile.
+  app.post('/api/projects', requireCatalogEditor, async (req, res) => {
     const { name } = projectSchema.parse(req.body);
     const id = randomUUID();
     await transaction(db, async () => {
       const who = await access(req);
-      if (!who.admin && !who.ownerId) fail(409, 'Your account isn’t linked to a person yet. Ask your HR admin to link it under Access.');
-      if (await db.prepare('SELECT id FROM projects WHERE lower(name)=lower(?)').get(name)) fail(409, 'A project with this name already exists. Choose “I lead this” on it instead.');
+      if (await db.prepare('SELECT id FROM projects WHERE lower(name)=lower(?)').get(name)) fail(409, 'A project with this name already exists.');
       const at = now();
       await db.prepare('INSERT INTO projects (id,name,created_by,created_at) VALUES (?,?,?,?)').run(id, name, req.user.id, at);
-      if (who.ownerId) await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(id, who.ownerId, req.user.id, at);
       await audit(db, req.user, 'created', 'project', id, name, null, await projectPayload(id));
     });
     res.status(201).json({ project: await projectPayload(id) });
@@ -494,23 +497,43 @@ export async function createApp(db, config) {
       const who = await leader(req);
       const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
       if (!project) fail(404, 'Project not found.');
-      if (await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, who.ownerId)) fail(409, 'You already lead this project.');
+      if (await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, who.ownerId)) fail(409, 'You already own this project.');
       const before = await projectPayload(project.id);
       await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(project.id, who.ownerId, req.user.id, now());
-      await audit(db, req.user, 'became lead', 'project', project.id, project.name, before, await projectPayload(project.id));
+      await audit(db, req.user, 'became owner', 'project', project.id, project.name, before, await projectPayload(project.id));
     });
     res.json({ project: await projectPayload(req.params.id) });
   });
   app.delete('/api/projects/:id/leads/:ownerId', async (req, res) => {
     await transaction(db, async () => {
       const who = await access(req);
-      if (!who.admin && req.params.ownerId !== who.ownerId) fail(403, 'Only HR admins can remove another lead.');
+      if (!who.admin && req.params.ownerId !== who.ownerId) fail(403, 'Only Super Admins can remove another owner.');
       const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
       if (!project) fail(404, 'Project not found.');
-      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, req.params.ownerId)) fail(404, 'This person doesn’t lead this project.');
+      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, req.params.ownerId)) fail(404, 'This person isn’t an owner of this project.');
       const before = await projectPayload(project.id);
       await db.prepare('DELETE FROM project_leads WHERE project_id=? AND owner_id=?').run(project.id, req.params.ownerId);
-      await audit(db, req.user, req.params.ownerId === who.ownerId ? 'stepped down as lead' : 'removed lead', 'project', project.id, project.name, before, await projectPayload(project.id));
+      await audit(db, req.user, req.params.ownerId === who.ownerId ? 'stepped down as owner' : 'removed owner', 'project', project.id, project.name, before, await projectPayload(project.id));
+    });
+    res.json({ project: await projectPayload(req.params.id) });
+  });
+
+  // Transfer Ownership: an owner hands their project to someone else (a Super Admin can do it for any owner).
+  app.post('/api/projects/:id/transfer', async (req, res) => {
+    const { fromOwnerId, toOwnerId } = z.object({ fromOwnerId: z.uuid(), toOwnerId: z.uuid('Choose who takes over.') }).strict().parse(req.body);
+    if (fromOwnerId === toOwnerId) fail(400, 'Choose someone else to take over.');
+    await transaction(db, async () => {
+      const who = await access(req);
+      if (!who.admin && fromOwnerId !== who.ownerId) fail(403, 'Only the owner or a Super Admin can transfer ownership.');
+      const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
+      if (!project) fail(404, 'Project not found.');
+      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, fromOwnerId)) fail(404, 'This person isn’t an owner of this project.');
+      const next = await db.prepare('SELECT o.id, o.name FROM owners o WHERE o.id=?').get(toOwnerId);
+      if (!next) fail(400, 'Choose an existing person.');
+      const before = await projectPayload(project.id);
+      await db.prepare('DELETE FROM project_leads WHERE project_id=? AND owner_id=?').run(project.id, fromOwnerId);
+      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, toOwnerId)) await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(project.id, toOwnerId, req.user.id, now());
+      await audit(db, req.user, `transferred ownership to ${next.name}`, 'project', project.id, project.name, before, await projectPayload(project.id));
     });
     res.json({ project: await projectPayload(req.params.id) });
   });
@@ -557,7 +580,7 @@ export async function createApp(db, config) {
   });
 
   for (const [kind, table, field] of [['departments', 'departments', 'department_id'], ['owners', 'owners', 'owner_id']]) {
-    app.post(`/api/${kind}`, requireAdmin, async (req, res) => {
+    app.post(`/api/${kind}`, kind === 'departments' ? requireCatalogEditor : requireAdmin, async (req, res) => {
       const { name } = catalogSchema.parse(req.body);
       if (await db.prepare(`SELECT id FROM ${table} WHERE lower(name)=lower(?)`).get(name)) fail(409, 'This name already exists.');
       const item = { id: randomUUID(), name };
@@ -607,13 +630,14 @@ export async function createApp(db, config) {
     return item.id;
   }
 
-  // Task aging for a set of tasks: average and oldest days open, counted from the start date (or the day added).
+  // Task aging for a set of tasks: average and oldest days open, counted from the day the task was created.
   function aging(tasks, today) {
-    const ages = tasks.filter((t) => t.status !== 'Done' && !t.parked_at).map((t) => Math.max(0, Math.round((Date.parse(today) - Date.parse(t.assigned || t.created_at.slice(0, 10))) / 86400000)));
+    const ages = tasks.filter((t) => t.status !== 'Done' && !t.parked_at).map((t) => Math.max(0, Math.round((Date.parse(today) - Date.parse(t.created_at.slice(0, 10))) / 86400000)));
     return { averageAge: ages.length ? Math.round(ages.reduce((a, b) => a + b, 0) / ages.length) : 0, oldestAge: ages.length ? Math.max(...ages) : 0 };
   }
-  // The Super Admin's directory: everyone's details, manager, projects and how their tasks are going.
-  app.get('/api/people', requireAdmin, async (req, res) => {
+  // The directory: everyone's contact details, manager, projects and how their tasks are going. Everyone can
+  // see it (to find and contact people); only Super Admins change accounts.
+  app.get('/api/people', async (req, res) => {
     const users = await db.prepare('SELECT * FROM users ORDER BY lower(name)').all();
     const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
     const members = await db.prepare('SELECT pm.owner_id, p.name FROM project_members pm JOIN projects p ON p.id=pm.project_id ORDER BY lower(p.name)').all();
@@ -646,7 +670,7 @@ export async function createApp(db, config) {
       const actor = await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
       if (!actor?.active || actor.role !== 'admin') fail(403, 'HR admin access is required.');
       const at = now();
-      const ownerId = fields.role === 'assignee' ? await assigneeOwner(actor, fields.ownerId, fields.name) : await linkedOwner(fields.ownerId);
+      const ownerId = ['assignee', 'coordinator'].includes(fields.role) ? await assigneeOwner(actor, fields.ownerId, fields.name) : await linkedOwner(fields.ownerId);
       await db.prepare(`INSERT INTO users (id,name,email,password_hash,role,company,owner_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)`).run(id, fields.name, fields.email, hash, fields.role, companyForEmail(fields.email, config.companyDomains), ownerId, at, at);
       await audit(db, actor, 'created', 'user', id, fields.name, null, publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(id)));
     });
@@ -660,9 +684,9 @@ export async function createApp(db, config) {
       if (!user) fail(404, 'User not found.');
       const role = patch.role ?? user.role;
       const active = patch.active === undefined ? user.active : Number(patch.active);
-      if (user.id === req.user.id && (!active || role !== 'admin')) fail(400, 'You cannot remove your own admin access.');
-      if (user.role === 'admin' && user.active && (!active || role !== 'admin') && (await db.prepare("SELECT count(*) AS count FROM users WHERE role='admin' AND active=1").get()).count <= 1) fail(409, 'Keep at least one active HR admin.');
-      const ownerId = role === 'assignee' ? await assigneeOwner(req.user, patch.ownerId || user.owner_id, patch.name ?? user.name)
+      if (user.id === req.user.id && (!active || role !== 'admin')) fail(400, 'You cannot remove your own Super Admin access.');
+      if (user.role === 'admin' && user.active && (!active || role !== 'admin') && (await db.prepare("SELECT count(*) AS count FROM users WHERE role='admin' AND active=1").get()).count <= 1) fail(409, 'Keep at least one active Super Admin.');
+      const ownerId = ['assignee', 'coordinator'].includes(role) ? await assigneeOwner(req.user, patch.ownerId || user.owner_id, patch.name ?? user.name)
         : patch.ownerId === undefined ? user.owner_id : await linkedOwner(patch.ownerId);
       await db.prepare('UPDATE users SET name=?,role=?,owner_id=?,active=?,updated_at=? WHERE id=?').run(patch.name ?? user.name, role, ownerId, active, now(), user.id);
       if (role !== user.role || active !== user.active || ownerId !== user.owner_id) await db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);

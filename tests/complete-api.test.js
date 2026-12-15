@@ -12,7 +12,7 @@ import { STATUSES, PRIORITIES } from '../shared/constants.js';
 
 // Written when HR admins created every task; the Super Admin rule itself is tested in tests/super-admin.test.js.
 const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, superAdminTasks: true };
-const password = 'Complete QA original password!';
+const password = 'Complete QA original password 7!';
 let db, app, server, admin, viewer, csrf, viewerCsrf, adminId, viewerId, hash, dept, owner;
 const write = (agent, method, endpoint, token, body = {}) => agent[method](`/api${endpoint}`).set('Origin', config.appOrigin).set('X-CSRF-Token', token).send(body);
 const taskBody = (patch = {}) => ({ title: 'Full simulation task', departmentId: dept, workstream: 'QA workstream', status: 'Not started', priority: 'Medium', ownerId: owner, assigned: '', due: '', notes: '', ...patch });
@@ -105,13 +105,13 @@ describe('Complete local API simulation', { concurrency: false }, () => {
   test('changing a password validates the old password and revokes other sessions', async () => {
     const other = await login(`${adminId}@example.com`);
     for (const [body, status] of [
-      [{ currentPassword: 'Wrong current password!', newPassword: 'New valid password phrase!' }, 400],
+      [{ currentPassword: 'Wrong current password!', newPassword: 'New valid password phrase 7!' }, 400],
       [{ currentPassword: password, newPassword: password }, 400],
       [{ currentPassword: password, newPassword: 'short' }, 400],
       [{ currentPassword: password, newPassword: 'x'.repeat(129) }, 400],
     ]) assert.equal((await write(admin, 'post', '/auth/password', csrf, body)).status, status);
     assert.equal((await admin.get('/api/tracker')).status, 200);
-    const changed = await write(admin, 'post', '/auth/password', csrf, { currentPassword: password, newPassword: 'Changed QA password phrase!' });
+    const changed = await write(admin, 'post', '/auth/password', csrf, { currentPassword: password, newPassword: 'Changed QA password phrase 7!' });
     assert.equal(changed.status, 200); assert.notEqual(changed.body.csrfToken, csrf);
     assert.equal((await other.agent.get('/api/tracker')).status, 401);
     assert.equal((await write(admin, 'post', '/tasks', csrf, taskBody())).status, 403);
@@ -120,7 +120,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
   });
 
   test('viewers can change their own password and still cannot manage the workspace', async () => {
-    const changed = await write(viewer, 'post', '/auth/password', viewerCsrf, { currentPassword: password, newPassword: 'Viewer changed password phrase!' });
+    const changed = await write(viewer, 'post', '/auth/password', viewerCsrf, { currentPassword: password, newPassword: 'Viewer changed password phrase 7!' });
     assert.equal(changed.status, 200);
     assert.equal((await viewer.get('/api/tracker')).status, 200);
     assert.equal((await write(viewer, 'post', '/users', changed.body.csrfToken, {})).status, 403);
@@ -266,8 +266,8 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     await db.prepare('UPDATE rate_limits SET reset_at=? WHERE key=?').run(Date.now() - 1, 'qa:client');
     assert.equal((await store.increment('client')).totalHits, 1);
     await store.resetKey('client'); assert.equal((await store.increment('client')).totalHits, 1);
-    for (let i = 0; i < 20; i++) assert.equal((await write(admin, 'post', '/auth/password', csrf, { currentPassword: 'wrong', newPassword: 'Another valid password phrase!' })).status, 400);
-    assert.equal((await write(admin, 'post', '/auth/password', csrf, { currentPassword: password, newPassword: 'Another valid password phrase!' })).status, 429);
+    for (let i = 0; i < 20; i++) assert.equal((await write(admin, 'post', '/auth/password', csrf, { currentPassword: 'wrong', newPassword: 'Another valid password phrase 7!' })).status, 400);
+    assert.equal((await write(admin, 'post', '/auth/password', csrf, { currentPassword: password, newPassword: 'Another valid password phrase 7!' })).status, 429);
   });
 
   test('many simultaneous readers and writers produce consistent tasks and one winner per version', async () => {

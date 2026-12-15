@@ -111,6 +111,6 @@ describe('project leads', () => {
     assert.equal((await asha.send('patch', `/api/tasks/${otherTask.id}`, { title: 'Nope', version: otherTask.version })).status, 403);
     const log = (await admin.agent.get('/api/audit')).body;
     const actions = (log.entries || log.items || log).map((entry) => entry.action);
-    for (const action of ['became lead', 'created', 'stepped down as lead', 'removed lead']) assert.ok(actions.includes(action), action);
+    for (const action of ['became owner', 'created', 'stepped down as owner', 'removed owner']) assert.ok(actions.includes(action), action);
   });
 });

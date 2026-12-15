@@ -29,7 +29,7 @@ const secureApp = await createApp(db, { ...config, production: true, appOrigin: 
 const secureServer = https.createServer({ key: await readFile(path.join(certificateFolder, 'key.pem')), cert: await readFile(path.join(certificateFolder, 'cert.pem')) }, secureApp);
 secureServer.listen(3003, '127.0.0.1');
 const server = app.listen(3002, '127.0.0.1');
-const realServer = (await createApp(db, { ...config, appOrigin: 'http://127.0.0.1:3004', superAdminTasks: false })).listen(3004, '127.0.0.1');
+const realServer = (await createApp(db, { ...config, appOrigin: 'http://127.0.0.1:3004', superAdminTasks: true })).listen(3004, '127.0.0.1');
 process.on('SIGTERM', async () => {
   await Promise.all([server, secureServer, realServer].map((item) => new Promise((resolve) => item.close(resolve))));
   await db.close(); await rm(certificateFolder, { recursive: true, force: true }); process.exit(0);

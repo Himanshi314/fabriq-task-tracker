@@ -6,8 +6,8 @@ async function signIn(page, viewer = false) {
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(viewer ? 'qa.viewer@example.com' : 'qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill(viewer ? 'QA viewer password 2026!' : 'QA admin password 2026!');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
 }
 
 test('HTTPS admin sign-in, Secure sessions, task editing and exports work under production CSP', async ({ page, context }) => {
@@ -22,7 +22,7 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
   const tracker = await page.request.get('/api/tracker');
   expect(tracker.status()).toBe(200); expect(tracker.headers()['content-security-policy']).toContain("script-src 'self'");
   expect(tracker.headers()['strict-transport-security']).toContain('max-age=');
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('HTTPS production browser task');
   await page.getByRole('dialog').getByLabel('Project').fill('HTTPS production');
   await page.getByRole('dialog').getByLabel('Notes / next step').fill('Verified with HTTPS and production headers');
@@ -30,7 +30,7 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByLabel('Status for HTTPS production browser task').selectOption('Done');
   await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveCount(0);
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveValue('Done');
   for (const name of ['Excel CSV', 'Download report']) {
     const pending = page.waitForEvent('download');
@@ -38,14 +38,14 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
     expect(await (await pending).failure()).toBeNull();
   }
   await page.reload();
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByLabel('Status for HTTPS production browser task')).toHaveValue('Done');
   expect(errors).toEqual([]);
 });
 
 test('HTTPS viewers stay read-only and production rejects writes from another origin', async ({ page }) => {
   await signIn(page, true);
-  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Manage access' })).toHaveCount(0);
   // Not linked to a person: no tasks of their own, nobody else's, and no reports.
   await expect(page.getByRole('button', { name: 'View Attendance management', exact: true })).toHaveCount(0);

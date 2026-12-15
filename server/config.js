@@ -27,7 +27,8 @@ export function readConfig(env = process.env) {
     companyDomains: parseCompanyDomains(env.COMPANY_DOMAINS || ''),
     // The Super Admin is a company-wide view (screen-shared), so it doesn't give out tasks. Only the original
     // test suites, written when HR admins created every task, switch this on.
-    superAdminTasks: env.SUPER_ADMIN_TASKS === 'true',
+    // Super Admins are people with full control, so they give and take tasks too (SUPER_ADMIN_TASKS=false turns it off).
+    superAdminTasks: env.SUPER_ADMIN_TASKS !== 'false',
   };
 }
 

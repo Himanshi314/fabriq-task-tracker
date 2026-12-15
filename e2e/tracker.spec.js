@@ -6,21 +6,21 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('hr@example.com');
   await page.getByLabel('Password', { exact: true }).fill('Temporary test password 2026!');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Make it your password.' })).toBeVisible();
   await page.getByLabel('Temporary password').fill('Temporary test password 2026!');
   await page.getByLabel('New password', { exact: true }).fill('Permanent admin password 2026!');
   await page.getByLabel('Confirm new password').fill('Permanent admin password 2026!');
   await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/desktop-preview.png', fullPage: true });
 
   await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^HR\s/ }).click();
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Parking slots', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^All departments/ }).click();
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: /^All Departments/ }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Onboard the new office vendor');
   await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'HR' });
@@ -53,14 +53,14 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await viewer.goto('http://127.0.0.1:3002');
   await viewer.getByRole('radio', { name: 'fabrIQ' }).check(); await viewer.getByLabel('Work email').fill('viewer@example.com');
   await viewer.getByLabel('Password', { exact: true }).fill('Temporary viewer password 2026!');
-  await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Sign In', exact: true }).click();
   await viewer.getByLabel('Temporary password').fill('Temporary viewer password 2026!');
   await viewer.getByLabel('New password', { exact: true }).fill('Permanent viewer password 2026!');
   await viewer.getByLabel('Confirm new password').fill('Permanent viewer password 2026!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   // Linked to a person, a viewer can give someone a task like anyone else, but has none of HR's tools.
-  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Manage access' })).toHaveCount(0);
   await expect(viewer.getByLabel('Status for Onboard the new office vendor')).toHaveCount(0);
   await expect(viewer.getByRole('button', { name: 'Onboard the new office vendor', exact: true })).toBeVisible();
@@ -88,7 +88,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await expect(viewer.getByRole('dialog').getByText('Vendor proposal approved', { exact: true })).toBeVisible();
   await viewer.getByRole('button', { name: 'Close dialog' }).click();
 
-  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & People', exact: true }).click();
   await page.getByLabel('New department').fill('Finance');
   await page.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).first().click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Remove Finance', exact: true })).toBeVisible();

@@ -16,6 +16,9 @@ async function clearOfInsets(page, insets) {
     const height = document.documentElement.scrollHeight;
     return [...document.querySelectorAll(readable)].filter((el) => el.checkVisibility() && !el.closest('dialog:not([open])')).flatMap((el) => {
       const box = el.getBoundingClientRect();
+      // Rows scrolled out of view inside a person's capped task list aren't on screen.
+      const list = el.closest('.person-group.capped > .task-list');
+      if (list) { const frame = list.getBoundingClientRect(); if (box.bottom > frame.bottom + 0.5 || box.top < frame.top - 0.5) return []; }
       const top = box.top + scrollY, bottom = box.bottom + scrollY;
       const sides = [box.left < insets.left - 0.5 && 'left', box.right > width - insets.right + 0.5 && 'right',
         top < insets.top - 0.5 && 'top', bottom > height - insets.bottom + 0.5 && 'bottom'].filter(Boolean);
@@ -33,18 +36,16 @@ for (const phone of phones) test(`${phone.name} keeps content clear of the scree
   await (await context.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: phone.insets });
   try {
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible();
     await clearOfInsets(page, phone.insets);
     // Backgrounds still reach the screen edges behind the system bars.
     expect(await page.locator('.login-story').evaluate((el) => el.getBoundingClientRect().left)).toBe(0);
     await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('qa@example.com');
     await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
-    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
-    expect(await page.locator('.topbar').evaluate((el) => { const box = el.getBoundingClientRect(); return [box.left, box.right, box.top]; }))
-      .toEqual([0, phone.viewport.width, 0]);
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
     await clearOfInsets(page, phone.insets);
-    await page.getByRole('button', { name: 'Add task', exact: true }).click();
+    await page.getByRole('button', { name: 'Add Task', exact: true }).click();
     const title = `Safe area task ${phone.viewport.width}x${phone.viewport.height}`;
     await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill(title);
     await page.getByRole('dialog').getByLabel('Project').fill('Installed app');

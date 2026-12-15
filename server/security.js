@@ -1,3 +1,4 @@
+import { passwordProblem } from '../shared/password.js';
 import { randomBytes, randomUUID, scrypt, timingSafeEqual, createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { now, publicUser, audit, transaction } from './database.js';
@@ -6,7 +7,7 @@ const derive = promisify(scrypt);
 const options = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 export const COOKIE = 'fabriq_session';
 export const sessionHash = (token) => createHash('sha256').update(token).digest('hex');
-export const passwordValid = (password) => typeof password === 'string' && password.length >= 12 && password.length <= 128;
+export const passwordValid = (password) => !passwordProblem(password);
 
 export async function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
@@ -23,7 +24,7 @@ export async function verifyPassword(password, encoded) {
 
 export async function bootstrapAdmin(db, admin) {
   if (await db.prepare("SELECT id FROM users WHERE role='admin' AND active=1").get()) return;
-  if (!admin?.email || !passwordValid(admin.password)) throw new Error('First run requires ADMIN_EMAIL and ADMIN_PASSWORD (12–128 characters). Run npm run setup locally or set them in Vercel.');
+  if (!admin?.email || !passwordValid(admin.password)) throw new Error('First run requires ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters with a letter, a number and a special character). Run npm run setup locally or set them in Vercel.');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admin.email)) throw new Error('ADMIN_EMAIL must be a valid email.');
   const hash = await hashPassword(admin.password);
   await transaction(db, async () => {
@@ -37,10 +38,11 @@ export async function bootstrapAdmin(db, admin) {
   });
 }
 
-export async function setSession(db, config, res, userId) {
+export async function setSession(db, config, res, userId, { long = false } = {}) {
   const token = randomBytes(32).toString('hex');
   const csrfToken = randomBytes(32).toString('hex');
-  const maxAge = 7 * 24 * 60 * 60 * 1000;
+  // The office screen stays signed in for 90 days; everyone else for a week.
+  const maxAge = (long ? 90 : 7) * 24 * 60 * 60 * 1000;
   await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
   await db.prepare('INSERT INTO sessions (token_hash,user_id,csrf_token,expires_at) VALUES (?,?,?,?)')
     .run(sessionHash(token), userId, csrfToken, new Date(Date.now() + maxAge).toISOString());
@@ -73,7 +75,13 @@ export function requirePasswordChanged(req, res, next) {
 }
 
 export function requireAdmin(req, res, next) {
-  if (req.user.role !== 'admin') return res.status(403).json({ error: 'HR admin access is required.' });
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Super Admin access is required.' });
+  next();
+}
+
+// Super Admins and Admins add the company's projects and departments.
+export function requireCatalogEditor(req, res, next) {
+  if (!['admin', 'coordinator'].includes(req.user.role)) return res.status(403).json({ error: 'Only Admins and Super Admins can add projects and departments.' });
   next();
 }
 
@@ -83,7 +91,7 @@ export function requireReader(req, res, next) {
 }
 
 export function requireTaskUpdater(req, res, next) {
-  if (!['admin', 'assignee'].includes(req.user.role)) return res.status(403).json({ error: 'You do not have access to update tasks.' });
+  if (!['admin', 'assignee', 'coordinator'].includes(req.user.role)) return res.status(403).json({ error: 'You do not have access to update tasks.' });
   next();
 }
 

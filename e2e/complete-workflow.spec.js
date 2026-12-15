@@ -6,8 +6,8 @@ async function signIn(page, email = 'qa@example.com', password = 'QA admin passw
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
 }
 async function write(page, method, endpoint, body = {}) {
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
@@ -30,7 +30,7 @@ const refreshed = async (page) => {
 test('every task field, status and priority saves and reloads through the UI', async ({ page }) => {
   await signIn(page);
   const title = 'Complete UI field round-trip';
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill(title);
   await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'IT' });
@@ -54,8 +54,8 @@ test('every task field, status and priority saves and reloads through the UI', a
   await page.getByLabel(`Status for ${title}`).selectOption('Done');
   await expect(page.getByRole('status')).toContainText('Task moved to Done.');
   await expect(page.getByLabel(`Status for ${title}`)).toHaveCount(0);
-  await folders.getByRole('button', { name: /^Done/ }).click();
-  await expect(page.getByRole('heading', { name: /^Completed tasks/ })).toBeVisible();
+  await folders.getByRole('button', { name: /^Completed/ }).click();
+  await expect(page.getByRole('heading', { name: /^Completed Tasks/ })).toBeVisible();
   await expect(page.getByLabel(`Status for ${title}`)).toHaveValue('Done');
   for (const priority of ['High', 'Medium', 'Low']) {
     await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
@@ -64,7 +64,7 @@ test('every task field, status and priority saves and reloads through the UI', a
     await expect(editor).toHaveCount(0);
   }
   await page.reload();
-  await folders.getByRole('button', { name: /^Done/ }).click();
+  await folders.getByRole('button', { name: /^Completed/ }).click();
   await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
   for (const [label, value] of [['Task', title], ['Project', 'All UI fields'], ['Status', 'Done'], ['Priority', 'Low'], ['Start date', '2026-09-30'], ['Due date', '2026-10-15'], ['Notes / next step', notes]]) {
     await expect(editor.getByLabel(label, { exact: true })).toHaveValue(value);
@@ -119,7 +119,7 @@ test('cancel, Escape, backdrop dismissal, focus restoration and busy dialogs beh
 
 test('empty departments, inherited department selection and catalog removals work', async ({ page }) => {
   await signIn(page);
-  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & People', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Remove Shashi', exact: true })).toBeDisabled();
   const dialog = page.getByRole('dialog');
   await page.getByLabel('New department').fill('Simulation empty team');
@@ -134,14 +134,14 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^Simulation empty team/ }).click();
   await expect(page.getByRole('heading', { name: 'A fresh start.' })).toBeVisible();
-  await page.getByRole('button', { name: 'Add task', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).first().click();
   await expect(page.getByRole('dialog').getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('Simulation empty team');
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('Simulation reassignment');
   await page.getByRole('dialog').getByLabel('Project').fill('Simulation');
   await page.getByRole('dialog').getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Simulation owner' });
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & People', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -151,13 +151,13 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByRole('button', { name: 'Delete Simulation reassignment', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete task', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & People', exact: true }).click();
   await dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await expect(page.getByRole('button', { name: /^All departments/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^All Departments/ })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('account creation defaults to viewer, validates duplicates, copies credentials and protects self access', async ({ page, context }) => {
@@ -197,7 +197,7 @@ test('account creation defaults to viewer, validates duplicates, copies credenti
 
 test('password mismatch and incorrect current password recover, and old sessions are revoked', async ({ page, browser }) => {
   await signIn(page);
-  const initial = 'Browser own password original!';
+  const initial = 'Browser own password original 7!';
   const created = await write(page, 'POST', '/users', { name: 'Own password colleague', email: 'own.password@example.com', role: 'viewer', password: initial });
   expect(created.status()).toBe(201);
   const ctx = await browser.newContext({ baseURL });
@@ -205,35 +205,35 @@ test('password mismatch and incorrect current password recover, and old sessions
   await colleague.goto('/');
   await colleague.getByRole('radio', { name: 'fabrIQ' }).check(); await colleague.getByLabel('Work email').fill('own.password@example.com');
   await colleague.getByLabel('Password', { exact: true }).fill(initial);
-  await colleague.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await colleague.getByRole('button', { name: 'Sign In', exact: true }).click();
   await colleague.getByLabel('Temporary password').fill(initial);
-  await colleague.getByLabel('New password', { exact: true }).fill('Browser own permanent password!');
-  await colleague.getByLabel('Confirm new password').fill('This different password does not match!');
+  await colleague.getByLabel('New password', { exact: true }).fill('Browser own permanent password 7!');
+  await colleague.getByLabel('Confirm new password').fill('This different password does not match 7!');
   await colleague.getByRole('button', { name: 'Save password' }).click();
   await expect(colleague.getByRole('alert')).toContainText('do not match');
-  await colleague.getByLabel('Confirm new password').fill('Browser own permanent password!');
-  await colleague.getByLabel('Temporary password').fill('This is the wrong password!');
+  await colleague.getByLabel('Confirm new password').fill('Browser own permanent password 7!');
+  await colleague.getByLabel('Temporary password').fill('This is the wrong password 7!');
   await colleague.getByRole('button', { name: 'Save password' }).click();
   await expect(colleague.getByRole('alert')).toContainText('Current password is incorrect');
   await colleague.getByLabel('Temporary password').fill(initial);
   await colleague.getByRole('button', { name: 'Save password' }).click();
-  await expect(colleague.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   const otherCtx = await browser.newContext({ baseURL });
   const other = await otherCtx.newPage();
-  await signIn(other, 'own.password@example.com', 'Browser own permanent password!');
+  await signIn(other, 'own.password@example.com', 'Browser own permanent password 7!');
   await colleague.locator('.account-menu > summary').click();
   await colleague.getByRole('button', { name: 'Change password', exact: true }).click();
   await colleague.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(colleague.getByRole('dialog')).toHaveCount(0);
   await colleague.getByRole('button', { name: 'Change password', exact: true }).click();
-  await colleague.getByLabel('Current password').fill('Browser own permanent password!');
-  await colleague.getByLabel('New password', { exact: true }).fill('Browser own second permanent password!');
-  await colleague.getByLabel('Confirm new password').fill('Browser own second permanent password!');
+  await colleague.getByLabel('Current password').fill('Browser own permanent password 7!');
+  await colleague.getByLabel('New password', { exact: true }).fill('Browser own second permanent password 7!');
+  await colleague.getByLabel('Confirm new password').fill('Browser own second permanent password 7!');
   await colleague.getByRole('button', { name: 'Save password' }).click();
   await expect(colleague.getByRole('dialog')).toHaveCount(0);
   await other.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(colleague.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   await ctx.close(); await otherCtx.close();
 });
 
@@ -298,12 +298,12 @@ test('initial connection and sign-in failures can be retried without losing inpu
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.route('**/api/auth/login', (route) => route.abort('failed'));
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Cannot connect');
   await expect(page.getByLabel('Work email')).toHaveValue('qa@example.com');
   await page.unroute('**/api/auth/login');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   await page.route('**/api/users', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Manage access' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot connect');
@@ -323,7 +323,7 @@ test('stale status changes and deletion conflicts preserve the latest task', asy
   await expect(page.getByRole('status')).toContainText('Someone updated this task');
   // The other change finished the task, so the refreshed list files it under Done.
   await expect(page.getByLabel(`Status for ${task.title}`)).toHaveCount(0);
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByLabel(`Status for ${task.title}`)).toHaveValue('Done');
   await page.getByRole('button', { name: `Delete ${task.title}`, exact: true }).click();
   await write(page, 'PATCH', `/tasks/${task.id}`, { version: 2, notes: 'Newer than the delete dialog' });
@@ -359,15 +359,13 @@ for (const width of [320, 390, 768, 1440]) test(`login, task editor, settings an
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // The login page carries the fabrIQ wordmark (with "An Analog & MEIL JV") and the MTV mark, fully loaded.
+  await expect(page.locator('.story-lockup.fabriq img[alt="fabrIQ"]')).toBeVisible();
+  await expect(page.locator('.story-lockup.fabriq span')).toHaveText('An Analog & MEIL JV');
+  await expect.poll(() => page.locator('.login-page img:visible').evaluateAll((imgs) => imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
   await signIn(page);
-  // The header carries the fabrIQ wordmark (with "An Analog & MEIL JV"), fully loaded. This admin is the
-  // Super Admin, whose company-wide view shows the MTV mark next to it.
-  await expect(page.locator('.company-brand img[alt="fabrIQ"]:visible')).toBeVisible();
-  await expect(page.locator('.company-brand .fabriq-lockup small:visible')).toHaveText('An Analog & MEIL JV');
-  await expect.poll(() => page.locator('.company-brand img:visible').evaluateAll((imgs) => imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
-  if (width === 1440 || width === 320) await page.getByRole('banner').screenshot({ path: `test-results/logo-header-${width}.png` });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Close dialog' }).click();
@@ -378,7 +376,7 @@ for (const width of [320, 390, 768, 1440]) test(`login, task editor, settings an
   await page.locator('.account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
-  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   // A viewer who isn't linked to a person has no tasks of their own, and sees nobody else's.
   await expect(page.getByRole('button', { name: 'View Attendance management', exact: true })).toHaveCount(0);

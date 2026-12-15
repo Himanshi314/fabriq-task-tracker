@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 12) throw new Error('This database was created by a newer app version.');
+    if (version > 14) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -215,6 +215,22 @@ async function migrate(db, seedTasks, seedOwner) {
         ALTER TABLE tasks ADD COLUMN parked_at TEXT;
         ALTER TABLE tasks ADD COLUMN parked_by TEXT REFERENCES users(id);
         INSERT INTO schema_migrations (version) VALUES (12);
+      `);
+    }
+    if (version < 13) {
+      // A new "Admin" role (stored as coordinator): adds projects and departments, otherwise a regular member.
+      await db.exec(`
+        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+        ALTER TABLE users ADD CONSTRAINT users_role_check CHECK(role IN ('admin','viewer','assignee','coordinator'));
+        INSERT INTO schema_migrations (version) VALUES (13);
+      `);
+    }
+    if (version < 14) {
+      // An "Office Display" login: the company-wide board on the office screen, read-only.
+      await db.exec(`
+        ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+        ALTER TABLE users ADD CONSTRAINT users_role_check CHECK(role IN ('admin','viewer','assignee','coordinator','display'));
+        INSERT INTO schema_migrations (version) VALUES (14);
       `);
     }
   });

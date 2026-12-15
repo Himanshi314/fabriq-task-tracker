@@ -4,7 +4,7 @@ async function signIn(page, email, password) {
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 }
 async function write(page, method, endpoint, body = {}) {
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
@@ -15,7 +15,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Manage access' }).click();
   const settings = page.getByRole('dialog');
@@ -32,7 +32,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await expect(row.getByLabel('Tasks assigned to for Meera Assignee')).toHaveValue(/.+/);
   await settings.getByRole('button', { name: 'Close dialog' }).click();
 
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Collect Meera ID card');
   await editor.getByLabel('Project', { exact: true }).fill('Assignee QA');
@@ -49,14 +49,14 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.getByLabel('New password', { exact: true }).fill('Permanent assignee password 2026!');
   await assignee.getByLabel('Confirm new password').fill('Permanent assignee password 2026!');
   await assignee.getByRole('button', { name: 'Save password' }).click();
-  await expect(assignee.getByRole('heading', { name: /^Your tasks/ })).toBeVisible();
+  await expect(assignee.getByRole('heading', { name: /^My Tasks/ })).toBeVisible();
   // Not leading anything: no switch to other people's tasks.
   await expect(assignee.getByRole('group', { name: 'Whose tasks' })).toHaveCount(0);
-  await expect(assignee.getByText('Assignee', { exact: true })).toBeVisible();
+  await expect(assignee.getByText('Member', { exact: true })).toBeVisible();
   await expect(assignee.locator('.task-row')).toHaveCount(1);
   await expect(assignee.getByRole('button', { name: 'Collect Meera ID card', exact: true })).toBeVisible();
   // Anyone linked to a person can give someone a task, but HR's tools stay hidden.
-  await expect(assignee.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
+  await expect(assignee.getByRole('button', { name: 'Add Task', exact: true })).toBeVisible();
   for (const name of ['Excel CSV', 'Download report', 'Manage access', 'Departments & people']) {
     await expect(assignee.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
@@ -93,12 +93,12 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await expect(assignee.getByLabel('Status for Collect Meera ID card')).toHaveCount(0);
   const assigneeFolders = assignee.getByRole('group', { name: 'Task folders' });
   await expect(assigneeFolders.getByRole('button', { name: /^Archived/ })).toHaveCount(0);
-  await assigneeFolders.getByRole('button', { name: /^Done/ }).click();
+  await assigneeFolders.getByRole('button', { name: /^Completed/ }).click();
   await expect(assignee.getByLabel('Status for Collect Meera ID card')).toHaveValue('Done');
   expect(await assignee.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByLabel('Status for Collect Meera ID card')).toHaveValue('Done');
   // HR sees that Meera picked it for today.
   await expect(page.locator('.task-row', { has: page.getByRole('button', { name: 'Collect Meera ID card', exact: true }) }).locator('.today-badge')).toBeVisible();
@@ -112,8 +112,8 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.reload();
   const lens = assignee.getByRole('group', { name: 'Whose tasks' });
   await expect(lens.getByRole('button', { name: 'My tasks' })).toHaveAttribute('aria-pressed', 'true');
-  await lens.getByRole('button', { name: 'Projects I lead' }).click();
-  await expect(assignee.getByRole('heading', { name: /^Projects you lead/ })).toBeVisible();
+  await lens.getByRole('button', { name: 'Projects I Own' }).click();
+  await expect(assignee.getByRole('heading', { name: /^Projects I Own/ })).toBeVisible();
   await expect(assignee.getByRole('region', { name: 'My day' })).toHaveCount(0);
   await lens.getByRole('button', { name: 'My tasks' }).click();
   const meeraOwner = (await (await assignee.request.get('/api/auth/me')).json()).user.ownerId;

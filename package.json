@@ -19,7 +19,8 @@
     "test:vercel": "node scripts/test-vercel.js",
     "check": "npm test && npm run build",
     "backup": "node scripts/backup.js",
-    "user:reset": "node scripts/reset-password.js"
+    "user:reset": "node scripts/reset-password.js",
+    "user:display": "node scripts/display-account.js"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.14",

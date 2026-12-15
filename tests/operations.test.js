@@ -38,7 +38,7 @@ test('operator backup and password recovery work on an isolated persistent datab
   let db;
   try {
     db = await openDatabase({ localDbPath: databasePath });
-    await bootstrapAdmin(db, { name: 'Shashi', email: 'shashi@example.com', password: 'Operator initial password phrase!' });
+    await bootstrapAdmin(db, { name: 'Shashi', email: 'shashi@example.com', password: 'Operator initial password phrase 7!' });
     const user = await db.prepare('SELECT * FROM users').get();
     await db.prepare('INSERT INTO sessions (token_hash,user_id,csrf_token,expires_at) VALUES (?,?,?,?)').run('fake-session-hash', user.id, 'fake-csrf', '2099-01-01T00:00:00.000Z');
     await db.close(); db = undefined;

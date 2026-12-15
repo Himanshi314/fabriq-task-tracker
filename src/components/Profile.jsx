@@ -37,16 +37,16 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     <div className="profile-grid">
       <label>Full name<input name="name" defaultValue={data.profile.name} autoComplete="name" maxLength={80} required autoFocus /></label>
       <label>Work email<input value={data.profile.email} readOnly aria-readonly="true" /></label>
-      {user.role !== 'admin' &&       <label>Company<select name="company" defaultValue={data.profile.company}>{COMPANIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
+      {<label>Company<select name="company" defaultValue={data.profile.company}>{COMPANIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
     </div>
-    {user.role !== 'admin' && <>
+    {<>
     <label>Your manager’s email<input name="managerEmail" type="email" defaultValue={data.profile.managerEmail} placeholder="The person you report to" maxLength={254} /><small>They’ll see your tasks and progress. It links up even if they haven’t joined yet.</small></label>
     <fieldset className="profile-projects"><legend>Your projects</legend>
-      {data.projects.length ? <table><thead><tr><th>Project</th><th><FolderKanban size={13} /> I work on it</th><th><Crown size={13} /> I lead it</th></tr></thead><tbody>{data.projects.map((project) => <tr key={project.id}>
+      {data.projects.length ? <table><thead><tr><th>Project</th><th><FolderKanban size={13} /> I work on it</th><th><Crown size={13} /> I own it</th></tr></thead><tbody>{data.projects.map((project) => <tr key={project.id}>
         <td>{project.name}</td>
         <td><input type="checkbox" aria-label={`I work on ${project.name}`} checked={working.has(project.id) || leading.has(project.id)} disabled={leading.has(project.id)} onChange={(event) => toggle(working, setWorking, project.id, event.target.checked)} /></td>
-        <td><input type="checkbox" aria-label={`I lead ${project.name}`} checked={leading.has(project.id)} onChange={(event) => toggle(leading, setLeading, project.id, event.target.checked)} /></td>
-      </tr>)}</tbody></table> : <p className="muted">No projects yet. The Super Admin adds them; you can pick yours later from My profile.</p>}
+        <td><input type="checkbox" aria-label={`I own ${project.name}`} checked={leading.has(project.id)} onChange={(event) => toggle(leading, setLeading, project.id, event.target.checked)} /></td>
+      </tr>)}</tbody></table> : <p className="muted">No projects yet. An Admin adds them; you can choose yours later from My Details.</p>}
     </fieldset>
     </>}
     {error && <div className="form-error" role="alert">{error}</div>}

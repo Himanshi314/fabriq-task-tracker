@@ -1,3 +1,4 @@
+import { passwordProblem } from '../shared/password.js';
 import { z } from 'zod';
 import { STATUSES, PRIORITIES, ROLES, COMPANIES } from '../shared/constants.js';
 
@@ -35,7 +36,7 @@ export const dueChangeSchema = z.object({ due: z.string().regex(/^\d{4}-\d{2}-\d
 export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true, partners: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
 // 'joint' is the company-neutral Super Admin sign-in; only admin accounts may use it.
 export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128), company: z.enum([...COMPANIES, 'joint'], { error: 'Choose your company.' }) }).strict();
-export const passwordSchema = z.string().min(12, 'Use at least 12 characters.').max(128);
+export const passwordSchema = z.string().superRefine((value, ctx) => { const problem = passwordProblem(value); if (problem) ctx.addIssue({ code: 'custom', message: problem }); });
 export const signupSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: passwordSchema, company: z.enum(COMPANIES, { error: 'Choose your company.' }) }).strict();
 const projectIds = z.array(z.uuid()).max(100).default([]);
 export const profileSchema = z.object({

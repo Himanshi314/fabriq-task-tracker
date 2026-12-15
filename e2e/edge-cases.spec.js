@@ -4,8 +4,8 @@ async function signIn(page, email = 'qa@example.com', password = 'QA admin passw
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
 }
 
 async function write(page, method, endpoint, body = {}) {
@@ -47,11 +47,11 @@ test('search, owner/status filters, due-date alerts and empty results work toget
   await expect(title(blocked.title)).toBeVisible();
   await expect(title(missing.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByRole('button', { name: /overdue tasks?/ }).click();
+  await page.getByRole('button', { name: /Overdue Tasks?/ }).click();
   await expect(title(blocked.title)).toBeVisible();
   await expect(title('QA completed past-due task')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByRole('button', { name: /open without a due date/ }).click();
+  await page.getByRole('button', { name: /Without a Due Date/ }).click();
   await expect(title(missing.title)).toBeVisible();
   await expect(title(blocked.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
@@ -125,7 +125,7 @@ test('task validation and literal text handling prevent bad dates and script exe
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await signIn(page);
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('   ');
   await editor.getByLabel('Project').fill('Local QA');
@@ -183,7 +183,7 @@ test('deleting during a refresh clears the spinner and ignores the old response'
 test('account promotion, disabling, password reset and logout work in the browser', async ({ page, browser }) => {
   await signIn(page);
   const email = 'qa.colleague@example.com';
-  const originalPassword = 'QA colleague original password!';
+  const originalPassword = 'QA colleague original password 7!';
   const created = await write(page, 'POST', '/users', { name: 'QA Colleague', email, role: 'viewer', password: originalPassword });
   expect(created.status()).toBe(201);
   const id = (await created.json()).user.id;
@@ -192,29 +192,29 @@ test('account promotion, disabling, password reset and logout work in the browse
   await viewer.goto('/');
   await viewer.getByRole('radio', { name: 'fabrIQ' }).check(); await viewer.getByLabel('Work email').fill(email);
   await viewer.getByLabel('Password', { exact: true }).fill(originalPassword);
-  await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Sign In', exact: true }).click();
   await viewer.getByLabel('Temporary password').fill(originalPassword);
-  await viewer.getByLabel('New password', { exact: true }).fill('QA colleague changed password!');
-  await viewer.getByLabel('Confirm new password').fill('QA colleague changed password!');
+  await viewer.getByLabel('New password', { exact: true }).fill('QA colleague changed password 7!');
+  await viewer.getByLabel('Confirm new password').fill('QA colleague changed password 7!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('heading', { name: /^Hello, / })).toBeVisible();
-  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Manage access' }).click();
   await page.getByLabel('Access for QA Colleague').selectOption('admin');
   await expect(page.getByLabel('Access for QA Colleague')).toHaveValue('admin');
   await viewer.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(viewer.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await signIn(viewer, email, 'QA colleague changed password!');
-  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toBeVisible();
+  await signIn(viewer, email, 'QA colleague changed password 7!');
+  await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toBeVisible();
   const row = page.locator('.user-row').filter({ hasText: email });
   await row.getByRole('button', { name: 'Disable', exact: true }).click();
   await expect(row.getByRole('button', { name: 'Enable', exact: true })).toBeVisible();
   await viewer.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(viewer.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await viewer.getByRole('radio', { name: 'fabrIQ' }).check(); await viewer.getByLabel('Work email').fill(email);
-  await viewer.getByLabel('Password', { exact: true }).fill('QA colleague changed password!');
-  await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await viewer.getByLabel('Password', { exact: true }).fill('QA colleague changed password 7!');
+  await viewer.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(viewer.getByRole('alert')).toContainText('Email or password is incorrect');
   await row.getByRole('button', { name: 'Enable', exact: true }).click();
   await expect(row.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
@@ -225,14 +225,14 @@ test('account promotion, disabling, password reset and logout work in the browse
   await expect(page.locator('.secret-value')).toBeVisible();
   const resetPassword = await page.locator('.secret-value').textContent();
   await viewer.getByLabel('Password', { exact: true }).fill(resetPassword);
-  await viewer.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await viewer.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(viewer.getByRole('heading', { name: 'Make it your password.' })).toBeVisible();
   await viewer.getByLabel('Temporary password').fill(resetPassword);
-  await viewer.getByLabel('New password', { exact: true }).fill('QA colleague final password!');
-  await viewer.getByLabel('Confirm new password').fill('QA colleague final password!');
+  await viewer.getByLabel('New password', { exact: true }).fill('QA colleague final password 7!');
+  await viewer.getByLabel('Confirm new password').fill('QA colleague final password 7!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
-  await expect(viewer.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   await viewer.locator('.account-menu > summary').click();
   await viewer.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(viewer.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
@@ -253,9 +253,9 @@ test('archiving moves a task to the Archived folder, keeps who assigned it, and 
   await expect(title).toHaveCount(0);
 
   await folders.getByRole('button', { name: /^Archived/ }).click();
-  await expect(page.getByRole('heading', { name: /^Archived tasks/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Archived Tasks/ })).toBeVisible();
   await expect(title).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
   await expect(page.getByLabel(`Status for ${task.title}`)).toHaveCount(0);
   await title.click();
   const dialog = page.getByRole('dialog');
@@ -290,7 +290,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   const summary = page.getByRole('region', { name: 'Progress summary' });
   const title = (task) => page.getByRole('button', { name: task.title, exact: true });
   await expect(folder('Active', 2)).toHaveAttribute('aria-pressed', 'true');
-  await expect(folder('Done', 0)).toBeVisible();
+  await expect(folder('Completed', 0)).toBeVisible();
 
   await page.getByLabel(`Status for ${first.title}`).selectOption('Done');
   await expect(page.getByRole('status')).toContainText('Task moved to Done.');
@@ -308,26 +308,26 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   await page.getByLabel('Filter by project').selectOption('');
   await page.getByRole('button', { name: 'People', exact: true }).click();
   await expect(page.locator('.person-heading').first()).toBeVisible();
-  await expect(summary).toContainText('1 of 2 tasks completed');
+  await expect(summary).toContainText('1 of 2 Tasks Completed');
 
   // The Done status card opens the folder, and pressing it again goes back.
-  await summary.getByRole('button', { name: /^Done/ }).click();
-  await expect(folder('Done', 1)).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('heading', { name: /^Completed tasks/ })).toBeVisible();
+  await summary.getByRole('button', { name: /^Completed/ }).click();
+  await expect(folder('Completed', 1)).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: /^Completed Tasks/ })).toBeVisible();
   await expect(title(first)).toBeVisible();
   await expect(title(second)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
   await title(first).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
   await expect(editor.getByText('Saving reopens it and moves it back to Active.')).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await summary.getByRole('button', { name: /^Done/ }).click();
+  await summary.getByRole('button', { name: /^Completed/ }).click();
   await expect(folder('Active', 1)).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByLabel(`Status for ${second.title}`).selectOption('Done');
   await expect(page.getByRole('heading', { name: 'All done here.' })).toBeVisible();
-  await expect(summary).toContainText('All 2 tasks completed. Brilliant work!');
+  await expect(summary).toContainText('All 2 Tasks Completed');
   await page.getByRole('button', { name: 'View done tasks', exact: true }).click();
   await expect(title(first)).toBeVisible();
   await expect(title(second)).toBeVisible();
@@ -342,7 +342,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   await folder('Archived', 1).click();
   await page.getByRole('button', { name: `Restore ${second.title}`, exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Task restored to Done.');
-  await folder('Done', 1).click();
+  await folder('Completed', 1).click();
   await expect(title(second)).toBeVisible();
   await folder('Active', 1).click();
   await expect(title(first)).toBeVisible();

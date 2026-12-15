@@ -10,8 +10,8 @@ import { bootstrapAdmin } from '../server/security.js';
 
 // Written when HR admins created every task; the Super Admin rule itself is tested in tests/super-admin.test.js.
 const config = { production: false, appOrigin: 'http://localhost:5173', timezone: 'Asia/Kolkata', trustProxy: 0, superAdminTasks: true };
-const initialPassword = 'Local persistence temporary password!';
-const password = 'Local persistence permanent password!';
+const initialPassword = 'Local persistence temporary password 7!';
+const password = 'Local persistence permanent password 7!';
 
 test('tasks, accounts, sessions and audit history survive closing and reopening the local database', async () => {
   const folder = await mkdtemp(path.join(tmpdir(), 'fabriq-persistence-'));
@@ -39,7 +39,7 @@ test('tasks, accounts, sessions and audit history survive closing and reopening 
 
     db = await openDatabase({ ...databaseConfig, seedTasks: false });
     // New bootstrap settings must not create a developer account or replace Shashi.
-    await bootstrapAdmin(db, { name: 'Developer', email: 'developer@example.com', password: 'Different temporary password!' });
+    await bootstrapAdmin(db, { name: 'Developer', email: 'developer@example.com', password: 'Different temporary password 7!' });
     app = await createApp(db, config);
     const restored = await request(app).get('/api/tracker').set('Cookie', cookie);
     assert.equal(restored.status, 200, 'The persisted session must still authenticate after restart.');
@@ -92,14 +92,14 @@ test('an unsupported newer database schema fails safely and can be reopened afte
   let db;
   try {
     db = await openDatabase(config);
-    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(13);
+    await db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(15);
     await db.close(); db = undefined;
     await assert.rejects(() => openDatabase(config), /newer app version/);
     // An operator can repair the isolated fixture after a failed initialization.
     const { PGlite } = await import('@electric-sql/pglite');
     const repair = new PGlite(config.localDbPath);
     await repair.waitReady;
-    try { await repair.query('DELETE FROM schema_migrations WHERE version=13'); }
+    try { await repair.query('DELETE FROM schema_migrations WHERE version=15'); }
     finally { await repair.close(); }
     db = await openDatabase(config);
     assert.equal((await allTasks(db)).length, 0);

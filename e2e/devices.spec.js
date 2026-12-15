@@ -4,7 +4,7 @@ async function signIn(page, email, password) {
   await page.goto('/');
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
 }
 async function write(page, method, endpoint, body = {}) {
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
@@ -39,7 +39,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign In', exact: true })).toBeVisible();
   await fits(page, '.login-card');
   await mobileInputs(page);
   await signIn(page, 'hr@example.com', 'Temporary test password 2026!');
@@ -48,7 +48,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await mobileInputs(page);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
   const unique = testInfo.project.name.replaceAll('-', '_');
   const departmentName = `D_${unique}_`.padEnd(80, 'D');
   const ownerName = `O_${unique}_`.padEnd(80, 'O');
@@ -78,7 +78,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
     }
   }
   await page.screenshot({ path: testInfo.outputPath('admin.png') });
-  await page.getByRole('button', { name: 'Add task', exact: true }).click();
+  await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Task', { exact: true }).fill(`UI ${unique}`);
   await dialog.getByLabel('Project', { exact: true }).fill('Mobile simulation');
@@ -99,10 +99,10 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await expect(dialog).toHaveCount(0);
   await expect(page.getByLabel(`Status for ${title}`)).toHaveCount(0);
   await fits(page, '.folder-tabs');
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByLabel(`Status for ${title}`)).toHaveValue('Done');
   await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Active/ }).click();
-  await page.getByRole('button', { name: 'Departments & people', exact: true }).click();
+  await page.getByRole('button', { name: 'Departments & People', exact: true }).click();
   await expect(dialog.getByLabel('New department')).toBeVisible();
   await fits(page, '.modal, .catalog-pill'); await mobileInputs(page);
   await dialog.getByRole('button', { name: 'Access', exact: true }).click();
@@ -121,8 +121,8 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await fits(page, '.account-dropdown');
   await page.getByRole('button', { name: 'Change password', exact: true }).click();
   await dialog.getByLabel('Current password').fill('QA admin password 2026!');
-  await dialog.getByLabel('New password', { exact: true }).fill('Mobile mismatch password!');
-  await dialog.getByLabel('Confirm new password').fill('A different mobile password!');
+  await dialog.getByLabel('New password', { exact: true }).fill('Mobile mismatch password 7!');
+  await dialog.getByLabel('Confirm new password').fill('A different mobile password 7!');
   await dialog.getByRole('button', { name: 'Save password', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('do not match');
   await fits(page, '.modal'); await mobileInputs(page);
@@ -130,9 +130,9 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   if (!await page.getByRole('button', { name: 'Sign out', exact: true }).isVisible()) await page.locator('.account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
-  await expect(page.getByRole('heading', { name: /^Hello, / })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add task', exact: true })).toHaveCount(0);
-  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Done/ }).click();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await page.getByRole('button', { name: `View ${title}`, exact: true }).click();
   await expect(dialog.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await fits(page, '.modal');

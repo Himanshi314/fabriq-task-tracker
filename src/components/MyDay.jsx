@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sun, Plus, X, CircleCheck } from 'lucide-react';
-import { STATUSES, statusClass } from '../../shared/constants.js';
+import { STATUSES, statusClass, statusLabel } from '../../shared/constants.js';
 import { formatDate } from './TaskEditor.jsx';
 
 // Your daily to-do list: the tasks you've picked for today. Your project leads and HR see the picks.
@@ -22,7 +22,7 @@ export default function MyDay({ picks, candidates, today, pending, onPick, onSta
           {task.status === 'Done' ? <CircleCheck size={16} className="my-day-check" /> : <Sun size={14} className="my-day-sun" />}
           <button className="my-day-title" aria-label={`Open ${task.title}`} onClick={() => onOpen(task)}>{task.title}</button>
           {task.due && task.status !== 'Done' && <small className={task.due < today ? 'late' : ''}>{task.due < today ? 'Overdue · ' : task.due === today ? 'Due today · ' : 'Due '}{formatDate(task.due)}</small>}
-          <select className={`status-select ${statusClass(task.status)}`} aria-label={`${task.title}: progress today`} value={task.status} disabled={pending.has(task.id)} title={task.status} onChange={(event) => onStatus(task, event.target.value)}>{STATUSES.map((value) => <option key={value}>{value}</option>)}</select>
+          <select className={`status-select ${statusClass(task.status)}`} aria-label={`${task.title}: progress today`} value={task.status} disabled={pending.has(task.id)} title={task.status} onChange={(event) => onStatus(task, event.target.value)}>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select>
           {task.status !== 'Done' && <button className="icon-button" aria-label={`Remove ${task.title} from my day`} title="Take off today" disabled={pending.has(`pick:${task.id}`)} onClick={() => onPick(task, false)}><X size={14} /></button>}
         </li>)}</ul>
       : <p className="my-day-empty">What are you working on today? Pick a few of your tasks. Your project lead and HR see your plan.</p>}

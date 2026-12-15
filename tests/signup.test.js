@@ -16,7 +16,7 @@ let db, app;
 function client(agent, csrf) {
   return { agent, send: (method, path, body = {}) => agent[method](path).set('Origin', config.appOrigin).set('X-CSRF-Token', csrf).send(body), get: (path) => agent.get(path) };
 }
-async function signUp(email, company = 'fabriq', password = 'A long password 2026') {
+async function signUp(email, company = 'fabriq', password = 'A long password 2026!') {
   const agent = request.agent(app);
   const res = await agent.post('/api/auth/signup').send({ email, password, company });
   return { res, ...(res.status === 201 ? client(agent, res.body.csrfToken) : {}) };
@@ -41,12 +41,15 @@ describe('sign-up and profile', () => {
     assert.equal((await signUp('someone@gmail.com')).res.status, 400);
     assert.equal((await signUp('someone@mtv.in', 'fabriq')).res.status, 400);
     assert.equal((await signUp('short@fabriq.in', 'fabriq', 'short')).res.status, 400);
+    // 8+ characters with a letter, a number and a special character, like most apps.
+    for (const weak of ['Abc12#', 'abcdefgh1', 'abcdefgh#', '12345678#']) assert.equal((await signUp(`weak${weak.length}${weak.at(-1) === '#' ? 's' : 'n'}${weak[0]}@fabriq.in`, 'fabriq', weak)).res.status, 400, weak);
+    assert.equal((await signUp('eight@fabriq.in', 'fabriq', 'abcd123#')).res.status, 201);
     const ok = await signUp('asha@fabriq.in');
     assert.equal(ok.res.status, 201);
     assert.equal(ok.res.body.user.profileDone, false);
     assert.equal(ok.res.body.user.mustChangePassword, false);
     assert.equal((await signUp('ASHA@fabriq.in')).res.status, 409);
-    const login = await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'asha@fabriq.in', password: 'A long password 2026' });
+    const login = await request(app).post('/api/auth/login').send({ company: 'fabriq', email: 'asha@fabriq.in', password: 'A long password 2026!' });
     assert.equal(login.status, 200);
   });
 
@@ -81,7 +84,9 @@ describe('sign-up and profile', () => {
     assert.equal(asha.phone, '', 'a phone number is no longer stored');
     assert.deepEqual(asha.manager, { email: 'boss@fabriq.in', name: '', joined: false });
     assert.deepEqual(asha.leading, ['Arka']);
-    assert.equal((await other.get('/api/people')).status, 403);
+    // Everyone can see the directory (to find and contact people), but only Super Admins change accounts.
+    assert.equal((await other.get('/api/people')).status, 200);
+    assert.equal((await other.get('/api/users')).status, 403);
   });
 
   test('a manager who joins later sees the people who named them, and only them', async () => {
@@ -102,7 +107,7 @@ describe('sign-up and profile', () => {
 
   test('the live site keeps sign-up closed until company domains are set', async () => {
     const closed = await createApp(db, { ...config, production: true, companyDomains: {} });
-    const res = await request(closed).post('/api/auth/signup').set('Origin', config.appOrigin).send({ email: 'x@fabriq.in', password: 'A long password 2026', company: 'fabriq' });
+    const res = await request(closed).post('/api/auth/signup').set('Origin', config.appOrigin).send({ email: 'x@fabriq.in', password: 'A long password 2026!', company: 'fabriq' });
     assert.equal(res.status, 403);
   });
 });
