@@ -23,6 +23,9 @@ test('the office display shows the board and nothing to change', async ({ browse
   // The whole Super Admin view, read-only: every task listed, nothing that changes one.
   const list = page.locator('.task-section');
   await expect(list.getByRole('heading', { name: /^All Tasks/ })).toBeVisible();
+  // Start, due date and age show on the TV like on the Super Admin's list.
+  await expect(list.locator('.task-row.with-timeline').first()).toBeVisible();
+  await page.screenshot({ path: 'C:/Users/mhima/AppData/Local/Temp/claude/s/872609074311/scratchpad/shots/compact-display.png', fullPage: true });
   await expect(list.locator('.task-row').first()).toBeVisible();
   expect(await list.locator('.task-row').count()).toBeGreaterThan(0);
   await expect(list.locator('select:not([disabled])').filter({ has: page.locator('option[value="Done"]') })).toHaveCount(0);
