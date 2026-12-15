@@ -189,7 +189,7 @@ For a cloud account, set the production `DATABASE_URL` in your local `.env` firs
 npm run backup
 ```
 
-Backups in `backups/` contain departments, owners, accounts, tasks and activity. Keep them private: they include account password hashes. Sessions and rate counters are excluded. For full cloud recovery, use PostgreSQL `pg_dump`/`pg_restore` or Neon recovery tools; free-plan retention is limited. Only one process can open the local PGlite data folder, so stop the dev server before running local operator commands.
+Backups in `backups/` contain every table: accounts, people, departments, projects and owners, tasks, sharing, waiting-on links, due-date history, daily picks and activity. Keep them private: they include account password hashes. Sessions and rate counters are excluded. For full cloud recovery, use PostgreSQL `pg_dump`/`pg_restore` or Neon recovery tools; free-plan retention is limited. Only one process can open the local PGlite data folder, so stop the dev server before running local operator commands.
 
 ## Files
 
