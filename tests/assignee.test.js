@@ -113,7 +113,7 @@ describe('Assignee access', { concurrency: false }, () => {
     assert.equal(log.after.status, 'Done');
   });
 
-  test('assignees cannot create, delete, export, manage accounts, owners or read the activity log', async () => {
+  test('assignees cannot create, delete, export, manage accounts or owners, and see only their own activity', async () => {
     const assignee = await signIn('ravi@example.com', assigneePassword);
     const task = (await assignee.agent.get('/api/tracker')).body.tasks[0];
     for (const [method, path, body] of [
@@ -122,7 +122,16 @@ describe('Assignee access', { concurrency: false }, () => {
       ['post', '/api/departments', { name: 'Nope' }], ['post', '/api/owners', { name: 'Nope' }], ['delete', `/api/owners/${task.ownerId}`, {}],
       ['post', '/api/users', {}], ['patch', `/api/users/${assignee.user.id}`, { role: 'admin' }], ['post', `/api/users/${assignee.user.id}/password`, { password: 'x'.repeat(20) }],
     ]) assert.equal((await write(assignee.agent, method, path, assignee.csrf, body)).status, 403, `${method} ${path}`);
-    for (const path of ['/api/users', '/api/audit', '/api/reports/csv', '/api/reports/pdf']) assert.equal((await assignee.agent.get(path)).status, 403, path);
+    for (const path of ['/api/users', '/api/reports/csv', '/api/reports/pdf']) assert.equal((await assignee.agent.get(path)).status, 403, path);
+    // Their activity log holds only their tasks and their own actions, never the rest of the workspace.
+    const mine = new Set((await assignee.agent.get('/api/tracker')).body.tasks.map((item) => item.id));
+    const own = (await assignee.agent.get('/api/audit')).body.entries;
+    const everything = (await admin.get('/api/audit')).body.entries;
+    assert.ok(own.length > 0 && own.length < everything.length);
+    assert.ok(own.some((entry) => entry.actor === 'Ravi' && entry.after?.status === 'Done'));
+    const others = everything.filter((entry) => entry.entityType === 'task' && entry.actor !== 'Ravi' && !mine.has(entry.after?.id || entry.before?.id));
+    assert.ok(others.length > 0);
+    for (const entry of others) assert.ok(!own.some((item) => item.id === entry.id), `${entry.action} ${entry.entityName}`);
   });
 
   test('archived tasks disappear for their assignee and cannot be updated until restored', async () => {

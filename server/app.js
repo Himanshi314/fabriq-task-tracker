@@ -709,9 +709,22 @@ export async function createApp(db, config) {
     });
     res.status(204).end();
   });
-  app.get('/api/audit', requireAdmin, async (req, res) => {
+  // Super Admins see the whole log. Everyone else sees what touched their own work: tasks given to them, shared
+  // with them, asked by them or their team's, their projects, their own account, and what they did themselves.
+  app.get('/api/audit', async (req, res) => {
+    if (req.user.role === 'display') fail(403, 'The office display is view-only.');
     const before = req.query.before ? z.coerce.number().int().positive().max(2147483647).parse(req.query.before) : 2147483647;
-    const rows = await db.prepare('SELECT * FROM audit_log WHERE id<? ORDER BY id DESC LIMIT 51').all(before);
+    let rows;
+    if (req.user.role === 'admin') rows = await db.prepare('SELECT * FROM audit_log WHERE id<? ORDER BY id DESC LIMIT 51').all(before);
+    else {
+      const me = req.user.owner_id || null;
+      const team = new Set((await db.prepare("SELECT owner_id FROM users WHERE active=1 AND owner_id IS NOT NULL AND manager_email<>'' AND lower(manager_email)=lower(?)").all(req.user.email)).map((row) => row.owner_id));
+      const projectIds = me ? [...new Set((await db.prepare('SELECT project_id FROM project_leads WHERE owner_id=? UNION SELECT project_id FROM project_members WHERE owner_id=?').all(me, me)).map((row) => row.project_id))] : [];
+      const led = new Set(me ? (await db.prepare('SELECT project_id FROM project_leads WHERE owner_id=?').all(me)).map((row) => row.project_id) : []);
+      const onIt = (task, id) => task.ownerId === id || task.partners.some((p) => p.ownerId === id);
+      const taskIds = (await allTasks(db)).filter((task) => (me && onIt(task, me)) || task.assignedById === req.user.id || [...team].some((id) => onIt(task, id)) || (task.projectId && led.has(task.projectId))).map((task) => task.id);
+      rows = await db.prepare(`SELECT * FROM audit_log WHERE id<? AND (actor_id=? OR (entity_type='user' AND entity_id=?) OR (entity_type='task' AND entity_id = ANY(?::text[])) OR (entity_type='project' AND entity_id = ANY(?::text[]))) ORDER BY id DESC LIMIT 51`).all(before, req.user.id, req.user.id, taskIds, projectIds);
+    }
     res.json({ entries: rows.slice(0, 50).map((row) => ({ id: row.id, actor: row.actor_name, action: row.action, entityType: row.entity_type, entityName: row.entity_name, before: row.before_json ? JSON.parse(row.before_json) : null, after: row.after_json ? JSON.parse(row.after_json) : null, createdAt: row.created_at })), hasMore: rows.length > 50 });
   });
 

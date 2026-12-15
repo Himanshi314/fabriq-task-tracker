@@ -340,7 +340,7 @@ export default function Tracker({ user, onLogout, onPassword, onProfile }) {
       <span className="sidebar-label">Tools</span>
       <nav className="sidebar-nav">
         {admin && <button onClick={() => setSettings('users')}><KeyRound size={17} />Access & Logins</button>}
-        {admin && <button onClick={() => setSettings('activity')}><Activity size={17} />Activity Log</button>}
+        {!display && <button onClick={() => setSettings('activity')}><Activity size={17} />Activity Log</button>}
         <button onClick={onProfile}><UserRoundCheck size={17} />My Details</button>
         <button onClick={onPassword}><TimerReset size={17} />Change Password</button>
       </nav>

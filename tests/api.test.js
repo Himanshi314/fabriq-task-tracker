@@ -66,7 +66,10 @@ describe('Shared task tracker API', { concurrency: false }, () => {
       ['post', '/api/users', {}], ['patch', '/api/users/unknown', {}], ['post', '/api/users/unknown/password', {}],
     ]) assert.equal((await write(viewer, method, path, viewerCsrf, body)).status, 403, `${method} ${path}`);
     assert.equal((await viewer.get('/api/users')).status, 403);
-    assert.equal((await viewer.get('/api/audit')).status, 403);
+    // Everyone has an activity log, limited to their own work: a viewer with no tasks sees none of anyone else's.
+    const viewerLog = await viewer.get('/api/audit');
+    assert.equal(viewerLog.status, 200);
+    assert.ok(viewerLog.body.entries.every((entry) => entry.entityType !== 'task'));
   });
 
   test('uses HttpOnly session cookies, hashed passwords and hashed session tokens', async () => {

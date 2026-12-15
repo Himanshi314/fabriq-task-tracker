@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, X, UsersRound, Activity, SlidersHorizontal, Copy, KeyRound, ShieldCheck } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { api } from '../api.js';
+import { ROLE_LABELS, statusLabel } from '../../shared/constants.js';
 
 function temporaryPassword() {
   const bytes = crypto.getRandomValues(new Uint8Array(18));
@@ -11,6 +12,8 @@ function temporaryPassword() {
 export default function Settings({ initialTab, user, data, onRefresh, onClose, onToast }) {
   const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
+  // Everyone else only has their own activity here; workspace settings are the Super Admin's.
+  if (user.role !== 'admin') return <Modal wide title="Activity Log" subtitle="Changes to your tasks, your projects and your account." onClose={onClose}><ActivityLog own /></Modal>;
   return <Modal wide title="Workspace settings" subtitle="Manage the people and details behind the work." onClose={onClose} busy={busy}><nav className="settings-tabs" aria-label="Workspace settings">{[['catalog', 'Departments & people', SlidersHorizontal], ['users', 'Access', UsersRound], ['activity', 'Activity log', Activity]].map(([key, label, Icon]) => <button key={key} aria-pressed={tab === key} className={tab === key ? 'selected' : ''} onClick={() => setTab(key)} disabled={busy}><Icon size={15} />{label}</button>)}</nav>
     {tab === 'catalog' && <Catalog data={data} onRefresh={onRefresh} busy={busy} setBusy={setBusy} onToast={onToast} />}
     {tab === 'users' && <UserAccess currentUser={user} owners={data.owners} onRefresh={onRefresh} busy={busy} setBusy={setBusy} onToast={onToast} />}
@@ -87,7 +90,7 @@ function UserAccess({ currentUser, owners, onRefresh, busy, setBusy, onToast }) 
   </div>;
 }
 
-function ActivityLog() {
+function ActivityLog({ own = false }) {
   const [entries, setEntries] = useState([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -99,14 +102,16 @@ function ActivityLog() {
     finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
-  return <div className="activity-panel"><h3>A record of the work</h3><p className="muted">Task changes, account updates and password resets are recorded here.</p>{error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load()}>Retry</button></div>}<div className="activity-list">{entries.map((entry) => <details key={entry.id} className="activity-entry"><summary><span className="activity-dot" /><span><strong>{entry.actor}</strong> {entry.action} <strong>{entry.entityName}</strong><small>{entry.entityType} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></span></summary><AuditDetails entry={entry} /></details>)}</div>{loading && <p className="muted">Loading activity…</p>}{!loading && !error && !entries.length && <p className="muted">No activity yet.</p>}{hasMore && <button className="button small" onClick={() => load(entries.at(-1)?.id)} disabled={loading}>Load older activity</button>}</div>;
+  return <div className="activity-panel"><h3>A record of the work</h3><p className="muted">{own ? 'Every change to tasks you work on, asked for or own, your projects and your account, newest first.' : 'Task changes, account updates and password resets are recorded here.'}</p>{error && <div className="form-error" role="alert">{error}<button className="button small" onClick={() => load()}>Retry</button></div>}<div className="activity-list">{entries.map((entry) => <details key={entry.id} className="activity-entry"><summary><span className="activity-dot" /><span><strong>{entry.actor}</strong> {entry.action} <strong>{entry.entityName}</strong><small>{entry.entityType} · {new Date(entry.createdAt).toLocaleString('en-IN')}</small></span></summary><AuditDetails entry={entry} /></details>)}</div>{loading && <p className="muted">Loading activity…</p>}{!loading && !error && !entries.length && <p className="muted">No activity yet.</p>}{hasMore && <button className="button small" onClick={() => load(entries.at(-1)?.id)} disabled={loading}>Load older activity</button>}</div>;
 }
 
 function AuditDetails({ entry }) {
-  const ignored = new Set(['id', 'version', 'order', 'departmentId', 'ownerId', 'archivedAt', 'createdAt', 'updatedAt', 'updatedBy']);
-  const labels = { title: 'Task', owner: 'Assigned to', assignedBy: 'Assigned by', assigned: 'Assigned date', due: 'Due date', notes: 'Notes', archivedBy: 'Archived by', role: 'Access' };
+  // Internal ids and bookkeeping stay out; the rest reads in plain words.
+  const ignored = new Set(['id', 'version', 'order', 'departmentId', 'ownerId', 'archivedAt', 'createdAt', 'updatedAt', 'updatedBy', 'assignedById', 'projectId', 'respondedAt', 'parkedBy', 'dueChanges', 'phone', 'mustChangePassword', 'leads', 'members']);
+  const labels = { title: 'Task', owner: 'Assigned to', assignedBy: 'Assigned by', assigned: 'Assigned date', due: 'Due date', dueTime: 'Due time', notes: 'Notes', archivedBy: 'Archived by', role: 'Access', status: 'Status', priority: 'Priority', department: 'Department', workstream: 'Project', acceptance: 'Request', declineReason: 'Reason declined', parkedAt: 'Parked', partners: 'Shared with', name: 'Name', email: 'Email', company: 'Company', active: 'Active', managerEmail: 'Manager’s email', profileDone: 'Details filled in' };
+  const shown = (key, value) => key === 'status' && value ? statusLabel(value) : key === 'role' && value ? ROLE_LABELS[value] || value : key === 'company' && value ? (value === 'mtv' ? 'MEIL Tech Ventures' : 'fabrIQ') : key === 'acceptance' && value ? ({ accepted: 'Accepted', pending: 'Waiting for a reply', declined: 'Declined' }[value] || value) : key === 'partners' && Array.isArray(value) ? value.map((item) => item.name || item).join(', ') : key === 'parkedAt' ? Boolean(value) : value;
   const keys = [...new Set([...Object.keys(entry.before || {}), ...Object.keys(entry.after || {})])].filter((key) => !ignored.has(key) && JSON.stringify(entry.before?.[key]) !== JSON.stringify(entry.after?.[key]));
   if (!keys.length) return <p className="audit-detail">This action does not expose password or session data.</p>;
   const text = (value) => value === undefined || value === null || value === '' ? '—' : typeof value === 'boolean' ? value ? 'Yes' : 'No' : String(value);
-  return <div className="audit-detail"><table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{keys.map((key) => <tr key={key}><td>{labels[key] || key}</td><td>{text(entry.before?.[key])}</td><td>{text(entry.after?.[key])}</td></tr>)}</tbody></table></div>;
+  return <div className="audit-detail"><table><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{keys.map((key) => <tr key={key}><td>{labels[key] || key}</td><td>{text(shown(key, entry.before?.[key]))}</td><td>{text(shown(key, entry.after?.[key]))}</td></tr>)}</tbody></table></div>;
 }
