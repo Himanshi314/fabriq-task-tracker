@@ -302,7 +302,12 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   // The list opens person by person; the project view counts the same tasks by project.
   await expect(page.getByRole('button', { name: 'People', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.locator('.workstream-heading', { hasText: 'Welcome' })).toContainText('1 of 2 done');
+  await expect(page.locator('.workstream-heading', { hasText: 'Welcome' })).toContainText('1 of 2 Completed');
+  // A project's tasks fold away under its heading, like a person's.
+  await page.getByRole('button', { name: 'Hide Welcome tasks' }).click();
+  await expect(page.locator('.workstream.folded .workstream-heading', { hasText: 'Welcome' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show Welcome tasks' }).click();
+  await expect(page.locator('.workstream.folded')).toHaveCount(0);
   await page.getByLabel('Filter by project').selectOption('Welcome');
   await expect(page.locator('.workstream-heading')).toHaveCount(1);
   await page.getByLabel('Filter by project').selectOption('');
