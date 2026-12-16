@@ -11,9 +11,17 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  // A reset link opened in a tab that already shows the tracker: start over on the reset form.
+  useEffect(() => {
+    const opened = () => { if (/^#reset=[a-f0-9]{64}$/.test(window.location.hash)) window.location.reload(); };
+    window.addEventListener('hashchange', opened);
+    return () => window.removeEventListener('hashchange', opened);
+  }, []);
   useEffect(() => {
     let alive = true;
-    api('/auth/me', { auth: false }).then((session) => {
+    // A "Forgot password" email link opens the reset form, even if this browser is signed in to another account.
+    const resetLink = /^#reset=[a-f0-9]{64}$/.test(window.location.hash);
+    (resetLink ? Promise.reject(Object.assign(new Error(''), { status: 401 })) : api('/auth/me', { auth: false })).then((session) => {
       if (alive) { setCsrfToken(session.csrfToken); setUser(session.user); }
     }).catch((error) => { if (alive && error.status !== 401) setBootError(error.message); }).finally(() => { if (alive) setLoading(false); });
     const expired = () => { setUser(null); setCsrfToken(''); setPasswordOpen(false); setNotice('Your session ended. Please sign in again.'); };

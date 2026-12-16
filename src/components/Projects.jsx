@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { ArrowRightLeft, Building2, Crown, Plus, X } from 'lucide-react';
+import { ArrowRightLeft, BadgeCheck, Building2, Crown, Plus, X } from 'lucide-react';
 import Modal from './Modal.jsx';
 
 // Every project, who owns it and who works on it. Admins and Super Admins add the company's projects (and
 // departments); people choose the projects they own, remove themselves as owner, or transfer ownership.
 // Super Admins can remove or transfer any owner.
-export default function Projects({ projects, user, admin, owners = [], canAddProjects = admin, canAddDepartments = false, departments = [], onCreate, onLead, onRemoveLead, onTransfer, onAddDepartment, onClose, page = false }) {
+export default function Projects({ projects, user, admin, owners = [], canAddProjects = admin, canAddDepartments = false, departments = [], onCreate, onLead, onRemoveLead, onTransfer, onAddDepartment, leadRoles = [], onAddLeadRole, onDeleteLeadRole, onClose, page = false }) {
+  const roles = leadRoles.length ? leadRoles : [{ id: 'owner', name: 'Owner' }];
+  const [leadAs, setLeadAs] = useState({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [transfer, setTransfer] = useState(null);
@@ -25,6 +27,12 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
     const name = new FormData(form).get('name').trim();
     if (await run('new', () => onCreate(name))) form.reset();
   }
+  async function createRole(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const name = new FormData(form).get('role').trim();
+    if (await run('role', () => onAddLeadRole(name))) form.reset();
+  }
   async function createDepartment(event) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -32,7 +40,7 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
     if (await run('department', () => onAddDepartment(name))) form.reset();
   }
 
-  const subtitle = canAddProjects ? 'Add the company’s projects here. People choose the projects they work on and own from their profile.' : 'Choose the projects you own. Project Owners add, edit, assign and archive that project’s tasks.';
+  const subtitle = canAddProjects ? 'Add the company’s projects here. People choose the projects they work on and lead from their profile.' : 'Choose the projects you lead, and your role: Owner, Manager, Technical Lead. Project leads add, edit, assign and archive that project’s tasks.';
   const body = <>
     {!linked && !admin && <p className="project-note">Finish your profile to choose the projects you own.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -43,7 +51,7 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
           <strong>{project.name}</strong>
           <span className="muted">{project.taskCount} {project.taskCount === 1 ? 'task' : 'tasks'}{project.members?.length ? ` · ${project.members.length} working on it` : ''}</span>
           {page && project.members?.length > 0 && <div className="project-members">{project.members.map((member) => <span key={member.ownerId} className="member-chip" title={member.name}>{member.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>)}<span className="muted">{project.members.map((member) => member.name).join(', ')}</span></div>}
-          <div className="project-leads">{project.leads.length ? project.leads.map((lead) => <span key={lead.ownerId} className={`lead-chip ${lead.ownerId === user.ownerId ? 'me' : ''}`}><Crown size={12} />{lead.ownerId === user.ownerId ? 'You' : lead.name}
+          <div className="project-leads">{project.leads.length ? project.leads.map((lead) => <span key={lead.ownerId} className={`lead-chip ${lead.ownerId === user.ownerId ? 'me' : ''}`}><Crown size={12} />{lead.ownerId === user.ownerId ? 'You' : lead.name}<em className="lead-role">{lead.role || 'Owner'}</em>
             {admin && lead.ownerId !== user.ownerId && <>
               <button aria-label={`Transfer ownership of ${project.name} from ${lead.name}`} title="Transfer Ownership" disabled={Boolean(busy)} onClick={() => setTransfer({ project, from: lead })}><ArrowRightLeft size={12} /></button>
               <button aria-label={`Remove ${lead.name} as owner of ${project.name}`} title="Remove as Owner" disabled={Boolean(busy)} onClick={() => run(project.id, () => onRemoveLead(project, lead))}><X size={12} /></button>
@@ -54,7 +62,10 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
             <button className="button small" disabled={Boolean(busy)} onClick={() => setTransfer({ project, from: { ownerId: user.ownerId, name: 'you' } })}><ArrowRightLeft size={14} />Transfer Ownership</button>
             <button className="button small" disabled={Boolean(busy)} onClick={() => run(project.id, () => onRemoveLead(project, { ownerId: user.ownerId, name: 'you' }))}>{busy === project.id ? 'Saving…' : 'Remove as Owner'}</button>
           </div>
-          : <button className="button small primary" disabled={Boolean(busy)} onClick={() => run(project.id, () => onLead(project))}><Crown size={14} />{busy === project.id ? 'Saving…' : 'I Own This'}</button>)}
+          : <div className="project-actions lead-as">
+            <select className="small" aria-label={`My lead role in ${project.name}`} value={leadAs[project.id] || roles[0].id} onChange={(event) => setLeadAs({ ...leadAs, [project.id]: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
+            <button className="button small primary" disabled={Boolean(busy)} onClick={() => run(project.id, () => onLead(project, leadAs[project.id] || roles[0].id))}><Crown size={14} />{busy === project.id ? 'Saving…' : 'I Lead This'}</button>
+          </div>)}
       </li>;
     })}</ul>
     {!projects.length && <p className="muted">{canAddProjects ? 'No projects yet. Add the company’s projects below so people can choose theirs.' : 'No projects yet. An Admin adds them.'}</p>}
@@ -68,6 +79,15 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
       <form className="inline-form project-new" onSubmit={createDepartment}>
         <input name="department" aria-label="New department name" placeholder="Add a department, e.g. Finance" required maxLength={80} />
         <button className="button primary small" disabled={Boolean(busy)}><Plus size={15} />{busy === 'department' ? 'Adding…' : 'Add Department'}</button>
+      </form>
+    </section>}
+    {page && admin && onAddLeadRole && <section className="department-admin" aria-label="Lead Roles">
+      <h2><BadgeCheck size={17} />Lead Roles</h2>
+      <p className="muted">The roles people pick when they lead a project. Every role runs the project’s tasks the same way.</p>
+      <div className="department-chips">{roles.map((role) => <span key={role.id} className="member-chip wide lead-role-chip">{role.name}{roles.length > 1 && <button aria-label={`Remove the ${role.name} role`} title="Remove role" disabled={Boolean(busy)} onClick={() => run(`role-${role.id}`, () => onDeleteLeadRole(role))}><X size={12} /></button>}</span>)}</div>
+      <form className="inline-form project-new" onSubmit={createRole}>
+        <input name="role" aria-label="New lead role" placeholder="Add a role, e.g. Sponsor" required maxLength={80} />
+        <button className="button primary small" disabled={Boolean(busy)}><Plus size={15} />{busy === 'role' ? 'Adding…' : 'Add Role'}</button>
       </form>
     </section>}
     {transfer && <TransferOwnership project={transfer.project} from={transfer.from} owners={owners.filter((item) => item.id !== transfer.from.ownerId)} onClose={() => setTransfer(null)}

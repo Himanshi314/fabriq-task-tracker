@@ -2,13 +2,14 @@ import express from 'express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import { sendMail } from './mail.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { allTasks, getTask, allDependencies, getDependency, allProjects, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
+import { allTasks, getTask, allDependencies, getDependency, allProjects, leadRoles, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
 import { authenticate, requireAdmin, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
-import { taskSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
+import { taskSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
 import { todayIn, emailMatchesCompany, companyForEmail } from './config.js';
 import { COMPANY_NAMES, WAITING } from '../shared/constants.js';
 import { createCsv, createPdf } from './reports.js';
@@ -98,6 +99,59 @@ export async function createApp(db, config) {
     res.status(201).json(sessionPayload(user, await setSession(db, config, res, id)));
   });
 
+  // Forgot password: a one-time link to the person's work email, valid for 30 minutes. The answer is the same
+  // whether or not the email has an account, so the page can't be used to find out who works here.
+  const RESET_MINUTES = 30;
+  const tokenHash = (token) => createHash('sha256').update(token).digest('hex');
+  const forgotLimiter = limited('forgot:', 60 * 60 * 1000, 5, 'Too many reset requests for this email. Try again in an hour.', { keyGenerator: account });
+  const forgotIpLimiter = limited('forgot-ip:', 60 * 60 * 1000, 100, 'Too many reset requests from this network. Try again in an hour.', { keyGenerator: ip });
+  const resetLimiter = limited('reset:', 15 * 60 * 1000, 30, 'Too many attempts. Try again in 15 minutes.', { keyGenerator: ip });
+  const sent = { message: `If that email has an account, a reset link is on its way. It works for ${RESET_MINUTES} minutes. Check spam too.` };
+  app.post('/api/auth/forgot', forgotIpLimiter, forgotLimiter, async (req, res) => {
+    const { email } = forgotSchema.parse(req.body);
+    if (config.production && !config.mail) fail(503, 'Email reset isn’t set up yet. Ask a Super Admin to reset your password.');
+    const user = await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?) AND active=1').get(email);
+    if (!user) return res.json(sent);
+    const token = randomBytes(32).toString('hex');
+    const at = new Date();
+    await db.prepare('DELETE FROM password_resets WHERE user_id=? OR expires_at<?').run(user.id, at.toISOString());
+    await db.prepare('INSERT INTO password_resets (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)').run(tokenHash(token), user.id, new Date(at.getTime() + RESET_MINUTES * 60000).toISOString(), at.toISOString());
+    // The token sits after "#", so it never reaches server logs or other sites.
+    const link = `${config.appOrigin}/#reset=${token}`;
+    const first = (user.name || '').split(' ')[0] || 'there';
+    try {
+      await sendMail(config, {
+        to: user.email,
+        subject: 'Reset your fabrIQ Task Tracker password',
+        text: `Hi ${first},\n\nSomeone (hopefully you) asked to reset the password for ${user.email} on the fabrIQ & MTV Task Tracker.\n\nSet a new password here (the link works once, for ${RESET_MINUTES} minutes):\n${link}\n\nIf you didn't ask for this, ignore this email. Your password stays the same.\n`,
+        html: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1c2b22;line-height:1.5;max-width:520px"><p>Hi ${escapeHtml(first)},</p><p>Someone (hopefully you) asked to reset the password for <b>${escapeHtml(user.email)}</b> on the fabrIQ &amp; MTV Task Tracker.</p><p><a href="${link}" style="display:inline-block;background:#0b2a6f;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-weight:600">Set a new password</a></p><p style="color:#5b6b61;font-size:13px">The link works once, for ${RESET_MINUTES} minutes. If you didn't ask for this, ignore this email. Your password stays the same.</p></div>`,
+      });
+    } catch (error) {
+      console.error('Reset email failed:', error.message);
+      await db.prepare('DELETE FROM password_resets WHERE user_id=?').run(user.id);
+      fail(502, 'We couldn’t send the email just now. Try again in a few minutes, or ask a Super Admin to reset your password.');
+    }
+    await audit(db, null, 'sent password reset link', 'user', user.id, user.name);
+    res.json(sent);
+  });
+  app.post('/api/auth/reset', resetLimiter, async (req, res) => {
+    const { token, password } = resetSchema.parse(req.body);
+    const hash = await hashPassword(password);
+    const user = await transaction(db, async () => {
+      const row = await db.prepare('SELECT * FROM password_resets WHERE token_hash=? FOR UPDATE').get(tokenHash(token));
+      if (!row || row.expires_at < now()) fail(400, 'This reset link has expired or was already used. Ask for a new one.');
+      const current = await db.prepare('SELECT * FROM users WHERE id=? AND active=1 FOR UPDATE').get(row.user_id);
+      if (!current) fail(400, 'This reset link has expired or was already used. Ask for a new one.');
+      await db.prepare('UPDATE users SET password_hash=?,must_change_password=0,updated_at=? WHERE id=?').run(hash, now(), current.id);
+      await db.prepare('DELETE FROM sessions WHERE user_id=?').run(current.id);
+      await db.prepare('DELETE FROM password_resets WHERE user_id=?').run(current.id);
+      await audit(db, current, 'reset password by email', 'user', current.id, current.name);
+      return current;
+    });
+    const fresh = await db.prepare('SELECT * FROM users WHERE id=?').get(user.id);
+    res.json(sessionPayload(fresh, await setSession(db, config, res, fresh.id, { long: fresh.role === 'display' })));
+  });
+
   app.use('/api', authenticate(db));
   app.get('/api/auth/me', async (req, res) => res.json(sessionPayload(req.user, req.user.csrf_token)));
   app.post('/api/auth/logout', async (req, res) => {
@@ -134,7 +188,8 @@ export async function createApp(db, config) {
     const ids = async (table) => user.owner_id ? (await db.prepare(`SELECT project_id FROM ${table} WHERE owner_id=?`).all(user.owner_id)).map((row) => row.project_id) : [];
     return {
       profile: { name: owner?.name || (user.profile_done ? user.name : ''), email: user.email, phone: user.phone || '', company: user.company || 'fabriq', managerEmail: user.manager_email || '' },
-      projects, working: await ids('project_members'), leading: await ids('project_leads'),
+      projects, working: await ids('project_members'), leading: await ids('project_leads'), roles: await leadRoles(db),
+      leadRoles: user.owner_id ? Object.fromEntries((await db.prepare('SELECT project_id, role_id FROM project_leads WHERE owner_id=?').all(user.owner_id)).map((row) => [row.project_id, row.role_id || 'owner'])) : {},
     };
   }
   app.get('/api/profile', async (req, res) => res.json(await profileView(req.user.id)));
@@ -167,9 +222,15 @@ export async function createApp(db, config) {
       await db.prepare('UPDATE users SET name=?,company=?,manager_email=?,owner_id=?,role=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, body.company, body.managerEmail, ownerId, role, at, user.id);
       await db.prepare('DELETE FROM project_members WHERE owner_id=?').run(ownerId);
       for (const id of working) await db.prepare('INSERT INTO project_members (project_id,owner_id,created_at) VALUES (?,?,?)').run(id, ownerId, at);
-      const ledBefore = (await db.prepare('SELECT project_id FROM project_leads WHERE owner_id=?').all(ownerId)).map((row) => row.project_id);
-      for (const id of ledBefore) if (!leading.includes(id)) await db.prepare('DELETE FROM project_leads WHERE project_id=? AND owner_id=?').run(id, ownerId);
-      for (const id of leading) if (!ledBefore.includes(id)) await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(id, ownerId, user.id, at);
+      const roleIds = new Set((await leadRoles(db)).map((r) => r.id));
+      const roleFor = (id) => { const role = body.leadRoles?.[id] || 'owner'; if (!roleIds.has(role)) fail(400, 'One of the lead roles no longer exists. Refresh and choose again.'); return role; };
+      const ledBefore = new Map((await db.prepare('SELECT project_id, role_id FROM project_leads WHERE owner_id=?').all(ownerId)).map((row) => [row.project_id, row.role_id]));
+      for (const id of ledBefore.keys()) if (!leading.includes(id)) await db.prepare('DELETE FROM project_leads WHERE project_id=? AND owner_id=?').run(id, ownerId);
+      for (const id of leading) {
+        const role = roleFor(id);
+        if (!ledBefore.has(id)) await db.prepare('INSERT INTO project_leads (project_id,owner_id,role_id,created_by,created_at) VALUES (?,?,?,?,?)').run(id, ownerId, role, user.id, at);
+        else if (ledBefore.get(id) !== role) await db.prepare('UPDATE project_leads SET role_id=? WHERE project_id=? AND owner_id=?').run(role, id, ownerId);
+      }
       await audit(db, user, user.profile_done ? 'updated profile' : 'completed profile', 'user', user.id, body.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
     });
     const user = await db.prepare('SELECT * FROM users WHERE id=?').get(req.user.id);
@@ -207,7 +268,7 @@ export async function createApp(db, config) {
       dueChanges = dueChanges.filter((item) => mine.has(item.taskId));
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, projects, team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {
@@ -497,9 +558,11 @@ export async function createApp(db, config) {
       const who = await leader(req);
       const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
       if (!project) fail(404, 'Project not found.');
-      if (await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, who.ownerId)) fail(409, 'You already own this project.');
+      const roleId = leadSchema.parse(req.body || {}).roleId || 'owner';
+      if (!await db.prepare('SELECT 1 FROM lead_roles WHERE id=?').get(roleId)) fail(400, 'Choose a lead role.');
+      if (await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, who.ownerId)) fail(409, 'You already lead this project.');
       const before = await projectPayload(project.id);
-      await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(project.id, who.ownerId, req.user.id, now());
+      await db.prepare('INSERT INTO project_leads (project_id,owner_id,role_id,created_by,created_at) VALUES (?,?,?,?,?)').run(project.id, who.ownerId, roleId, req.user.id, now());
       await audit(db, req.user, 'became owner', 'project', project.id, project.name, before, await projectPayload(project.id));
     });
     res.json({ project: await projectPayload(req.params.id) });
@@ -531,8 +594,10 @@ export async function createApp(db, config) {
       const next = await db.prepare('SELECT o.id, o.name FROM owners o WHERE o.id=?').get(toOwnerId);
       if (!next) fail(400, 'Choose an existing person.');
       const before = await projectPayload(project.id);
+      // The person taking over gets the same lead role.
+      const { role_id: roleId } = await db.prepare('SELECT role_id FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, fromOwnerId);
       await db.prepare('DELETE FROM project_leads WHERE project_id=? AND owner_id=?').run(project.id, fromOwnerId);
-      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, toOwnerId)) await db.prepare('INSERT INTO project_leads (project_id,owner_id,created_by,created_at) VALUES (?,?,?,?)').run(project.id, toOwnerId, req.user.id, now());
+      if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, toOwnerId)) await db.prepare('INSERT INTO project_leads (project_id,owner_id,role_id,created_by,created_at) VALUES (?,?,?,?,?)').run(project.id, toOwnerId, roleId || 'owner', req.user.id, now());
       await audit(db, req.user, `transferred ownership to ${next.name}`, 'project', project.id, project.name, before, await projectPayload(project.id));
     });
     res.json({ project: await projectPayload(req.params.id) });
@@ -608,6 +673,29 @@ export async function createApp(db, config) {
     });
   }
 
+  // Lead roles (Owner, Manager, Technical Lead, ...): Super Admins add more, so no new code is needed for a new title.
+  app.post('/api/lead-roles', requireAdmin, async (req, res) => {
+    const { name } = catalogSchema.parse(req.body);
+    if (await db.prepare('SELECT id FROM lead_roles WHERE lower(name)=lower(?)').get(name)) fail(409, 'This role already exists.');
+    const item = { id: randomUUID(), name };
+    await transaction(db, async () => {
+      await db.prepare('INSERT INTO lead_roles (id,name) VALUES (?,?)').run(item.id, name);
+      await audit(db, req.user, 'created', 'lead role', item.id, name, null, item);
+    });
+    res.status(201).json({ item, leadRoles: await leadRoles(db) });
+  });
+  app.delete('/api/lead-roles/:id', requireAdmin, async (req, res) => {
+    await transaction(db, async () => {
+      const item = await db.prepare('SELECT * FROM lead_roles WHERE id=?').get(req.params.id);
+      if (!item) fail(404, 'Role not found.');
+      if (await db.prepare('SELECT 1 FROM project_leads WHERE role_id=?').get(item.id)) fail(409, 'Someone leads a project with this role. Change their role first.');
+      if ((await db.prepare('SELECT count(*) AS count FROM lead_roles').get()).count <= 1) fail(409, 'Keep at least one lead role.');
+      await db.prepare('DELETE FROM lead_roles WHERE id=?').run(item.id);
+      await audit(db, req.user, 'deleted', 'lead role', item.id, item.name, item);
+    });
+    res.json({ leadRoles: await leadRoles(db) });
+  });
+
   // Any account can be linked to a person, so it has "my tasks" and can lead projects. HR picks the person
   // explicitly ("" means not linked); names aren't matched, since two people can share one.
   async function linkedOwner(ownerId) {
@@ -641,7 +729,7 @@ export async function createApp(db, config) {
     const users = await db.prepare('SELECT * FROM users ORDER BY lower(name)').all();
     const byEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
     const members = await db.prepare('SELECT pm.owner_id, p.name FROM project_members pm JOIN projects p ON p.id=pm.project_id ORDER BY lower(p.name)').all();
-    const leads = await db.prepare('SELECT pl.owner_id, p.name FROM project_leads pl JOIN projects p ON p.id=pl.project_id ORDER BY lower(p.name)').all();
+    const leads = await db.prepare("SELECT pl.owner_id, p.name, coalesce(r.name, 'Owner') AS role FROM project_leads pl JOIN projects p ON p.id=pl.project_id LEFT JOIN lead_roles r ON r.id=pl.role_id ORDER BY lower(p.name)").all();
     // Each task counts for the person it's given to and anyone sharing it.
     const tasks = await db.prepare(`SELECT t.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM tasks t WHERE t.archived_at IS NULL AND t.owner_id IS NOT NULL
       UNION ALL SELECT tp.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM task_partners tp JOIN tasks t ON t.id=tp.task_id WHERE t.archived_at IS NULL`).all();
@@ -656,6 +744,7 @@ export async function createApp(db, config) {
         reports: users.filter((other) => other.manager_email && other.manager_email.toLowerCase() === u.email.toLowerCase()).length,
         working: members.filter((m) => u.owner_id && m.owner_id === u.owner_id).map((m) => m.name),
         leading: leads.filter((l) => u.owner_id && l.owner_id === u.owner_id).map((l) => l.name),
+        leadRoles: leads.filter((l) => u.owner_id && l.owner_id === u.owner_id).map((l) => ({ project: l.name, role: l.role })),
         tasks: { total: mine.length, done: mine.filter((t) => t.status === 'Done').length, overdue: mine.filter((t) => t.status !== 'Done' && !t.parked_at && t.due && t.due < today).length, parked: mine.filter((t) => t.parked_at && t.status !== 'Done').length, ...aging(mine, today) },
       };
     }) });
@@ -705,6 +794,48 @@ export async function createApp(db, config) {
       await audit(db, req.user, 'updated', 'user', user.id, patch.name ?? user.name, publicUser(user), publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)));
     });
     res.json({ user: publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id)) });
+  });
+  // Deleting a login removes it for good: the account, its sign-ins and the person it stands for. Their tasks,
+  // shared tasks, waiting-on notes and projects move to the person chosen. The activity log keeps their name.
+  app.delete('/api/users/:id', requireAdmin, async (req, res) => {
+    const { confirmEmail, moveTo } = deleteUserSchema.parse(req.body || {});
+    const result = await transaction(db, async () => {
+      if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734804)').get();
+      const user = await db.prepare('SELECT * FROM users WHERE id=? FOR UPDATE').get(req.params.id);
+      if (!user) fail(404, 'User not found.');
+      if (user.id === req.user.id) fail(400, 'You can’t delete your own login.');
+      if (user.email.toLowerCase() !== confirmEmail) fail(400, 'Type the login’s email exactly to confirm.');
+      if (user.role === 'admin' && user.active && (await db.prepare("SELECT count(*) AS count FROM users WHERE role='admin' AND active=1").get()).count <= 1) fail(409, 'Keep at least one active Super Admin.');
+      const person = user.owner_id && !(await db.prepare('SELECT 1 FROM users WHERE owner_id=? AND id<>?').get(user.owner_id, user.id)) ? user.owner_id : null;
+      let moved = 0;
+      if (person) {
+        const used = await db.prepare(`SELECT (SELECT count(*) FROM tasks WHERE owner_id=?) + (SELECT count(*) FROM task_partners WHERE owner_id=?) + (SELECT count(*) FROM task_dependencies WHERE waiting_on=?) + (SELECT count(*) FROM project_leads WHERE owner_id=?) AS count`).get(person, person, person, person);
+        moved = Number(used.count);
+        if (moved && !moveTo) fail(409, `${user.name} has tasks or projects. Choose who they move to.`);
+        if (moveTo) {
+          if (moveTo === person) fail(400, 'Choose someone else to take over.');
+          if (!await db.prepare('SELECT id FROM owners WHERE id=?').get(moveTo)) fail(400, 'Choose an existing person.');
+          await db.prepare('UPDATE tasks SET owner_id=?,version=version+1,updated_at=?,updated_by=? WHERE owner_id=?').run(moveTo, now(), req.user.id, person);
+          await db.prepare('UPDATE task_dependencies SET waiting_on=? WHERE waiting_on=?').run(moveTo, person);
+          for (const [table, key] of [['task_partners', 'task_id'], ['project_members', 'project_id'], ['project_leads', 'project_id']]) {
+            await db.prepare(`UPDATE ${table} SET owner_id=? WHERE owner_id=? AND ${key} NOT IN (SELECT ${key} FROM ${table} WHERE owner_id=?)`).run(moveTo, person, moveTo);
+          }
+          // A task can't be shared with the person it's given to.
+          await db.prepare('DELETE FROM task_partners tp USING tasks t WHERE t.id=tp.task_id AND tp.owner_id=t.owner_id').run();
+        }
+        for (const table of ['task_partners', 'project_members', 'project_leads', 'daily_picks']) await db.prepare(`DELETE FROM ${table} WHERE owner_id=?`).run(person);
+      }
+      // Every other mention of the login (who created or changed things) is cleared; names in the log stay.
+      const refs = await db.prepare(`SELECT cl.relname AS tbl, att.attname AS col FROM pg_constraint c JOIN pg_class cl ON cl.oid=c.conrelid
+        JOIN pg_attribute att ON att.attrelid=c.conrelid AND att.attnum = ANY(c.conkey) WHERE c.contype='f' AND c.confrelid='users'::regclass AND c.confdeltype<>'c'`).all();
+      for (const { tbl, col } of refs) await db.prepare(`UPDATE "${tbl}" SET "${col}"=NULL WHERE "${col}"=?`).run(user.id);
+      await db.prepare("UPDATE users SET manager_email='' WHERE lower(manager_email)=lower(?)").run(user.email);
+      await db.prepare('DELETE FROM users WHERE id=?').run(user.id);
+      if (person) await db.prepare('DELETE FROM owners WHERE id=?').run(person);
+      await audit(db, req.user, 'deleted login', 'user', user.id, `${user.name} (${user.email})`, publicUser(user));
+      return { moved };
+    });
+    res.json(result);
   });
   app.post('/api/users/:id/password', requireAdmin, async (req, res) => {
     const { password } = z.object({ password: passwordSchema }).strict().parse(req.body);
@@ -771,4 +902,8 @@ export async function createApp(db, config) {
     res.status(500).json({ error: 'Something went wrong. Try again.' });
   });
   return app;
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }

@@ -46,13 +46,19 @@ export const profileSchema = z.object({
   company: z.enum(COMPANIES, { error: 'Choose your company.' }),
   managerEmail: z.union([z.email('Enter your manager’s work email.').trim().toLowerCase().max(254), z.literal('')]),
   working: projectIds, leading: projectIds,
+  // The lead role for each project in leading (Owner when left out).
+  leadRoles: z.record(z.string().max(64), z.string().max(64)).optional(),
 }).strict();
+export const forgotSchema = z.object({ email: z.email('Enter your work email.').trim().toLowerCase().max(254) }).strict();
+export const resetSchema = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/, 'This reset link is not valid.'), password: passwordSchema }).strict();
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(128), newPassword: passwordSchema }).strict();
 // "Waiting on" someone: the person and why. Resolving can say what happened.
 export const dependencySchema = z.object({ ownerId: z.uuid('Choose the person you are waiting on.'), reason: z.string().trim().min(3, 'Say what you are waiting for.').max(500) }).strict();
 export const resolveDependencySchema = z.object({ note: z.string().trim().max(500).default('') }).strict();
 export const projectSchema = z.object({ name }).strict();
 export const catalogSchema = z.object({ name }).strict();
+export const leadSchema = z.object({ roleId: z.string().max(64).optional() }).strict();
+export const deleteUserSchema = z.object({ confirmEmail: z.email().trim().toLowerCase().max(254), moveTo: z.union([z.uuid(), z.literal('')]).default('') }).strict();
 export const createUserSchema = z.object({ name, email: z.email().trim().toLowerCase().max(254), role: z.enum(ROLES), ownerId: z.union([z.uuid(), z.literal('')]).optional(), password: passwordSchema }).strict();
 export const patchUserSchema = z.object({ name: name.optional(), role: z.enum(ROLES).optional(), ownerId: z.union([z.uuid(), z.literal('')]).optional(), active: z.boolean().optional() }).strict().refine((value) => Object.keys(value).length > 0, 'Provide a change.');
 

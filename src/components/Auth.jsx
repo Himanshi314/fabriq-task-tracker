@@ -37,6 +37,31 @@ export function Login({ onLogin, notice }) {
   const [signup, setSignup] = useState(false);
   // The Super Admin shows both companies, so it signs in without choosing one.
   const [superAdmin, setSuperAdmin] = useState(false);
+  // "Forgot password?": ask for a link by email, then set a new password from the link.
+  const [resetToken] = useState(() => (window.location.hash.match(/^#reset=([a-f0-9]{64})$/) || [])[1] || '');
+  const [forgot, setForgot] = useState(false);
+  const [sentMessage, setSentMessage] = useState('');
+  async function requestLink(event) {
+    event.preventDefault();
+    const email = new FormData(event.currentTarget).get('email').trim();
+    setBusy(true); setError('');
+    try { setSentMessage((await api('/auth/forgot', { method: 'POST', body: { email }, auth: false })).message); }
+    catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  async function resetPassword(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    if (fields.get('password') !== fields.get('confirmPassword')) { setError('Passwords do not match.'); return; }
+    setBusy(true); setError('');
+    try {
+      const session = await api('/auth/reset', { method: 'POST', body: { token: resetToken, password: fields.get('password') }, auth: false });
+      window.history.replaceState(null, '', window.location.pathname);
+      setCsrfToken(session.csrfToken); onLogin(session.user);
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  function leaveReset() { window.history.replaceState(null, '', window.location.pathname); window.location.reload(); }
   async function submit(event) {
     event.preventDefault();
     if (!superAdmin && !company) { setError('Select your workspace first.'); return; }
@@ -64,7 +89,7 @@ export function Login({ onLogin, notice }) {
         <div className="login-points"><span><i><Check size={15} /></i>Integrated project and task management</span><span><i><Check size={15} /></i>Real-time visibility into progress and priorities</span><span><i><Check size={15} /></i>Defined ownership and streamlined collaboration</span></div>
       </div>
     </section>
-    <section className="login-form-side"><div className="login-card"><h2>{superAdmin ? 'Super Admin Sign In' : signup ? 'Create an Account' : 'Welcome Back'}</h2><p>{superAdmin ? 'Full access across fabrIQ and MEIL Tech Ventures.' : signup ? 'Select your workspace and use your work email. You’ll add your details next.' : 'Sign in to access your workspace.'}</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
+    <section className="login-form-side"><div className="login-card">{resetToken ? <><h2>Set a New Password</h2><p>Choose a new password for your account. You’ll be signed in straight after.</p><form onSubmit={resetPassword}><NewPassword name="password" label="New password" /><label>Confirm new password<input name="confirmPassword" type="password" autoComplete="new-password" maxLength={128} required /></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button primary login-submit" disabled={busy}>{busy ? 'Saving…' : 'Save and Sign In'}<ArrowRight size={17} /></button></form><p className="login-switch"><button type="button" className="link-button" onClick={leaveReset}>← Back to Sign In</button></p></> : forgot ? <><h2>Forgot Password</h2><p>Enter your work email. We’ll send you a link to set a new password.</p>{sentMessage ? <div className="notice" role="status">{sentMessage}</div> : <form onSubmit={requestLink}><label>Work Email<input name="email" type="email" autoComplete="username" placeholder="name@company.com" maxLength={254} required autoFocus /></label>{error && <div className="form-error" role="alert">{error}</div>}<button className="button primary login-submit" disabled={busy}>{busy ? 'Sending…' : 'Send Reset Link'}<ArrowRight size={17} /></button></form>}<p className="login-switch"><button type="button" className="link-button" onClick={() => { setForgot(false); setSentMessage(''); setError(''); }}>← Back to Sign In</button></p></> : <><h2>{superAdmin ? 'Super Admin Sign In' : signup ? 'Create an Account' : 'Welcome Back'}</h2><p>{superAdmin ? 'Full access across fabrIQ and MEIL Tech Ventures.' : signup ? 'Select your workspace and use your work email. You’ll add your details next.' : 'Sign in to access your workspace.'}</p>{notice && <div className="notice">{notice}</div>}<form onSubmit={submit}>
       {!superAdmin && <fieldset className="company-choice"><legend>Select Workspace</legend>
         {[['fabriq', 'fabrIQ'], ['mtv', 'MEIL Tech Ventures']].map(([value, label]) => <label key={value} className={`company-option ${value} ${company === value ? 'selected' : ''}`}><input type="radio" name="company" value={value} aria-label={label} checked={company === value} onChange={() => { setCompany(value); setError(''); }} required />
           {value === 'fabriq' ? <span className="option-logo"><img className="fabriq-mark" src="/brand/fabriq-wordmark-forest.svg" alt="" /><small>An Analog &amp; MEIL JV</small></span> : <span className="option-logo"><img className="mtv-mark" src="/brand/mtv-symbol-colour.png" alt="" /><b>MEIL Tech<br />Ventures</b></span>}
@@ -80,7 +105,7 @@ export function Login({ onLogin, notice }) {
     </form>
     {!superAdmin && <p className="login-switch">{signup ? 'Already have an account?' : 'New to the platform?'} <button type="button" className="link-button" onClick={() => { setSignup(!signup); setError(''); }}>{signup ? 'Sign In' : 'Create an Account'}</button></p>}
     {!signup && <p className="login-switch super-admin-switch"><button type="button" className="link-button" onClick={() => { setSuperAdmin(!superAdmin); setError(''); }}>{superAdmin ? '← Back to Workspace Sign In' : 'Super Admin Sign In'}</button></p>}
-    <div className="login-help"><ShieldCheck size={16} /><p>Forgot your password?<br />Ask a Super Admin to reset it.</p></div></div></section>
+    {!signup && <div className="login-help"><ShieldCheck size={16} /><p>Forgot your password?<br /><button type="button" className="link-button" onClick={() => { setForgot(true); setError(''); }}>Get a reset link by email</button></p></div>}</>}</div></section>
   </main>;
 }
 

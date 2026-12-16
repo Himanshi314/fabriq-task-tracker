@@ -364,3 +364,43 @@ button.dependency-none { border: 0; background: transparent; padding-left: 0; te
 .profile-projects td { padding: 7px 6px; border-top: 1px solid #eef0f2; text-align: center; }
 .profile-projects input[type="checkbox"] { width: 18px; height: 18px; }
 @media (max-width: 560px) { .profile-grid { grid-template-columns: 1fr; } }
+/* Lead roles: the person's title on a project (Owner, Manager, Technical Lead, ...). */
+.lead-chip .lead-role { font-style: normal; font-weight: 500; opacity: .75; margin-left: 2px; }
+.lead-chip .lead-role::before { content: '· '; }
+.project-actions.lead-as { display: flex; gap: 6px; align-items: center; }
+.project-actions.lead-as select { height: 32px; padding: 0 28px 0 10px; font-size: 12.5px; border-radius: 8px; min-width: 0; width: auto; }
+.profile-projects td select { width: 100%; max-width: 170px; height: 34px; font-size: 13px; padding: 0 26px 0 8px; }
+.profile-projects td:last-child { text-align: center; }
+.lead-role-chip { display: inline-flex; align-items: center; gap: 6px; }
+.lead-role-chip button { display: inline-flex; border: 0; background: transparent; padding: 0; color: inherit; opacity: .55; cursor: pointer; }
+.lead-role-chip button:hover { opacity: 1; }
+/* Delete login: a red confirm box in Access & Logins. */
+.delete-login-box { border: 1px solid #f3c7c2; background: #fff6f5; border-radius: 12px; padding: 14px 16px; margin: 12px 0; display: grid; gap: 10px; }
+.delete-login-box > div:first-child { display: flex; align-items: center; gap: 8px; color: #b42318; }
+.delete-login-box > div:first-child .icon-button { margin-left: auto; }
+.delete-login-box p { margin: 0; font-size: 13px; color: #5b3b37; }
+.delete-login-box label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.delete-login-box .form-actions { justify-content: flex-end; }
+.icon-button.danger-icon { color: #b42318; }
+/* People Directory: Cards / List switch, and the compact list. */
+.view-toggle { display: inline-flex; border: 1px solid #dfe3e8; border-radius: 10px; padding: 3px; background: #fff; flex: none; }
+.view-toggle button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 550; color: #5b6470; cursor: pointer; }
+.view-toggle button.active { background: var(--brand-tint, #e8ecea); color: var(--brand, #1c3b2e); }
+.people-table-wrap { overflow-x: auto; border: 1px solid #e6e9ed; border-radius: 12px; background: #fff; }
+.people-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.people-table th { position: sticky; top: 0; background: #f6f7f9; text-align: left; font-weight: 600; color: #5b6470; padding: 9px 12px; white-space: nowrap; border-bottom: 1px solid #e6e9ed; }
+.people-table td { padding: 7px 12px; border-bottom: 1px solid #f0f2f4; white-space: nowrap; vertical-align: middle; }
+.people-table tbody tr:last-child td { border-bottom: 0; }
+.people-table tbody tr:hover { background: #fafbfc; }
+.people-table tr.inactive { opacity: .55; }
+.people-table td.num { color: #8a929c; width: 1%; }
+.people-table td.overdue { color: #b42318; font-weight: 600; }
+.people-table em { color: #8a929c; font-style: normal; }
+.people-table .pt-pending { color: #b4501a; }
+.people-table small { color: #8a929c; }
+.pt-name { display: flex; align-items: center; gap: 10px; }
+.pt-name strong { display: block; font-weight: 600; }
+.pt-name span:not(.person-avatar) { display: block; font-size: 11.5px; color: #6b7480; }
+.person-avatar.small { width: 28px; height: 28px; font-size: 11px; flex: none; }
+.member-chip.wide.lead-role-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 12px; margin: 0 6px 6px 0; font-size: 12px; }
+.member-chip.wide.lead-role-chip button { color: #fff; opacity: .7; }

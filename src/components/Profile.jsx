@@ -13,13 +13,18 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
   const [data, setData] = useState(null);
   const [working, setWorking] = useState(new Set());
   const [leading, setLeading] = useState(new Set());
+  // The lead role per project: Owner, Manager, Technical Lead or one a Super Admin added.
+  const [roles, setRoles] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
-    api('/profile').then((result) => { if (!alive) return; setData(result); setWorking(new Set(result.working)); setLeading(new Set(result.leading)); }).catch((error) => { if (alive) setError(error.message); });
+    api('/profile').then((result) => { if (!alive) return; setData(result); setWorking(new Set(result.working)); setLeading(new Set(result.leading)); setRoles(result.leadRoles || {}); }).catch((error) => { if (alive) setError(error.message); });
     return () => { alive = false; };
   }, []);
+  const leadOptions = data?.roles?.length ? data.roles : [{ id: 'owner', name: 'Owner' }];
+  // "—" means you don't lead it; picking a role makes you one of its leads.
+  const chooseRole = (id, role) => { toggle(leading, setLeading, id, Boolean(role)); if (role) setRoles({ ...roles, [id]: role }); };
   const toggle = (set, setter, id, on) => { const next = new Set(set); if (on) next.add(id); else next.delete(id); setter(next); };
   async function submit(event) {
     event.preventDefault();
@@ -28,7 +33,7 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     try {
       const result = await api('/profile', { method: 'PUT', body: {
         name: fields.get('name').trim(), company: fields.get('company') || user.company || 'fabriq',
-        managerEmail: (fields.get('managerEmail') || '').trim(), working: [...working], leading: [...leading],
+        managerEmail: (fields.get('managerEmail') || '').trim(), working: [...working], leading: [...leading], leadRoles: Object.fromEntries([...leading].map((id) => [id, roles[id] || leadOptions[0].id])),
       } });
       setCsrfToken(result.csrfToken); onSaved(result.user);
     } catch (error) { setError(error.message); setBusy(false); }
@@ -42,10 +47,10 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
     {<>
     <label>Your manager’s email<input name="managerEmail" type="email" defaultValue={data.profile.managerEmail} placeholder="The person you report to" maxLength={254} /><small>They’ll see your tasks and progress. It links up even if they haven’t joined yet.</small></label>
     <fieldset className="profile-projects"><legend>Your projects</legend>
-      {data.projects.length ? <table><thead><tr><th>Project</th><th><FolderKanban size={13} /> I work on it</th><th><Crown size={13} /> I own it</th></tr></thead><tbody>{data.projects.map((project) => <tr key={project.id}>
+      {data.projects.length ? <table><thead><tr><th>Project</th><th><FolderKanban size={13} /> I work on it</th><th><Crown size={13} /> I lead it as</th></tr></thead><tbody>{data.projects.map((project) => <tr key={project.id}>
         <td>{project.name}</td>
         <td><input type="checkbox" aria-label={`I work on ${project.name}`} checked={working.has(project.id) || leading.has(project.id)} disabled={leading.has(project.id)} onChange={(event) => toggle(working, setWorking, project.id, event.target.checked)} /></td>
-        <td><input type="checkbox" aria-label={`I own ${project.name}`} checked={leading.has(project.id)} onChange={(event) => toggle(leading, setLeading, project.id, event.target.checked)} /></td>
+        <td><select aria-label={`My lead role in ${project.name}`} value={leading.has(project.id) ? roles[project.id] || leadOptions[0].id : ''} onChange={(event) => chooseRole(project.id, event.target.value)}><option value="">—</option>{leadOptions.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></td>
       </tr>)}</tbody></table> : <p className="muted">No projects yet. An Admin adds them; you can choose yours later from My Details.</p>}
     </fieldset>
     </>}

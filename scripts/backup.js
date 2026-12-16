@@ -5,8 +5,8 @@ import { openDatabase, transaction } from '../server/database.js';
 
 const db = await openDatabase(readConfig());
 try {
-  // Every table, so new ones are never left out; sign-in sessions and rate counters are temporary and skipped.
-  const skipped = new Set(['sessions', 'rate_limits']);
+  // Every table, so new ones are never left out; sign-in sessions, rate counters and reset links are temporary and skipped.
+  const skipped = new Set(['sessions', 'rate_limits', 'password_resets']);
   const backup = await transaction(db, async () => {
     await db.exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
     const tables = (await db.prepare("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name").all())

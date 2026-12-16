@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 14) throw new Error('This database was created by a newer app version.');
+    if (version > 16) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -233,6 +233,26 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (14);
       `);
     }
+    if (version < 15) {
+      // "Forgot password": one-time links sent by email. Only a hash of the link's token is stored.
+      await db.exec(`
+        CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX password_resets_user ON password_resets(user_id);
+        INSERT INTO schema_migrations (version) VALUES (15);
+      `);
+    }
+    if (version < 16) {
+      // How someone leads a project: Owner, Manager, Technical Lead, or a role a Super Admin adds later.
+      // Every lead role runs the project the same way; the role is the person's title on it.
+      await db.exec(`
+        CREATE TABLE lead_roles (id TEXT PRIMARY KEY, name TEXT NOT NULL, sort_order SERIAL);
+        CREATE UNIQUE INDEX lead_roles_name ON lead_roles(lower(name));
+        INSERT INTO lead_roles (id,name) VALUES ('owner','Owner'),('manager','Manager'),('technical-lead','Technical Lead');
+        ALTER TABLE project_leads ADD COLUMN role_id TEXT REFERENCES lead_roles(id);
+        UPDATE project_leads SET role_id='owner';
+        INSERT INTO schema_migrations (version) VALUES (16);
+      `);
+    }
   });
 }
 
@@ -334,14 +354,18 @@ export async function picksFor(db, day) {
   return (await db.prepare('SELECT * FROM daily_picks WHERE day=? ORDER BY picked_at,task_id').all(day))
     .map((p) => ({ day: p.day, ownerId: p.owner_id, taskId: p.task_id, pickedAt: p.picked_at }));
 }
+export async function leadRoles(db) {
+  return (await db.prepare('SELECT id,name FROM lead_roles ORDER BY sort_order').all()).map((r) => ({ id: r.id, name: r.name }));
+}
 export async function allProjects(db) {
   const projects = await db.prepare('SELECT * FROM projects ORDER BY lower(name)').all();
   // Counted here so everyone sees a project's real size, not just the tasks they can open.
   const counts = new Map((await db.prepare('SELECT project_id, count(*) AS total FROM tasks WHERE archived_at IS NULL GROUP BY project_id').all()).map((row) => [row.project_id, Number(row.total)]));
-  const leads = await db.prepare('SELECT pl.project_id, pl.owner_id, o.name FROM project_leads pl JOIN owners o ON o.id=pl.owner_id ORDER BY pl.created_at').all();
+  const leads = await db.prepare(`SELECT pl.project_id, pl.owner_id, o.name, r.id AS role_id, r.name AS role FROM project_leads pl JOIN owners o ON o.id=pl.owner_id
+    LEFT JOIN lead_roles r ON r.id=pl.role_id ORDER BY r.sort_order NULLS LAST, pl.created_at`).all();
   const members = await db.prepare('SELECT pm.project_id, pm.owner_id, o.name FROM project_members pm JOIN owners o ON o.id=pm.owner_id ORDER BY lower(o.name)').all();
   const people = (rows, id) => rows.filter((row) => row.project_id === id).map((row) => ({ ownerId: row.owner_id, name: row.name }));
-  return projects.map((p) => ({ id: p.id, name: p.name, taskCount: counts.get(p.id) || 0, leads: people(leads, p.id), members: people(members, p.id) }));
+  return projects.map((p) => ({ id: p.id, name: p.name, taskCount: counts.get(p.id) || 0, leads: leads.filter((row) => row.project_id === p.id).map((row) => ({ ownerId: row.owner_id, name: row.name, roleId: row.role_id || 'owner', role: row.role || 'Owner' })), members: people(members, p.id) }));
 }
 async function partnersBy(db, taskId) {
   const rows = await db.prepare(`SELECT tp.task_id, tp.owner_id, o.name FROM task_partners tp JOIN owners o ON o.id=tp.owner_id ${taskId ? 'WHERE tp.task_id=?' : ''} ORDER BY tp.added_at, lower(o.name)`).all(...(taskId ? [taskId] : []));

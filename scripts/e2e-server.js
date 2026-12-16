@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import http from 'node:http';
 import https from 'node:https';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -29,8 +30,11 @@ const secureApp = await createApp(db, { ...config, production: true, appOrigin: 
 const secureServer = https.createServer({ key: await readFile(path.join(certificateFolder, 'key.pem')), cert: await readFile(path.join(certificateFolder, 'cert.pem')) }, secureApp);
 secureServer.listen(3003, '127.0.0.1');
 const server = app.listen(3002, '127.0.0.1');
-const realServer = (await createApp(db, { ...config, appOrigin: 'http://127.0.0.1:3004', superAdminTasks: true })).listen(3004, '127.0.0.1');
+// Emails the 3004 app "sends" stay in this outbox; port 3005 lets the browser tests read the latest one.
+const mailOutbox = [];
+const realServer = (await createApp(db, { ...config, appOrigin: 'http://127.0.0.1:3004', superAdminTasks: true, mailOutbox })).listen(3004, '127.0.0.1');
+const outboxServer = http.createServer((req, res) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(mailOutbox.at(-1) || null)); }).listen(3005, '127.0.0.1');
 process.on('SIGTERM', async () => {
-  await Promise.all([server, secureServer, realServer].map((item) => new Promise((resolve) => item.close(resolve))));
+  await Promise.all([server, secureServer, realServer, outboxServer].map((item) => new Promise((resolve) => item.close(resolve))));
   await db.close(); await rm(certificateFolder, { recursive: true, force: true }); process.exit(0);
 });

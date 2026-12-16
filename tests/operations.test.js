@@ -46,7 +46,7 @@ test('operator backup and password recovery work on an isolated persistent datab
     const filename = backup.stdout.match(/Backup saved: (.+)/)[1];
     assert.equal(await realpath(path.dirname(filename)), await realpath(path.join(folder, 'backups')));
     const snapshot = JSON.parse(await readFile(filename, 'utf8'));
-    assert.equal(snapshot.formatVersion, 2); assert.equal(snapshot.schemaVersion, 14);
+    assert.equal(snapshot.formatVersion, 2); assert.equal(snapshot.schemaVersion, 16);
     for (const table of ['projects', 'project_leads', 'project_members', 'task_partners', 'task_dependencies', 'task_due_changes', 'daily_picks', 'audit_log']) assert.ok(Array.isArray(snapshot.data[table]), table); assert.equal(snapshot.data.tasks.length, 11);
     assert.equal(snapshot.data.users[0].email, 'shashi@example.com');
     assert.equal(snapshot.data.sessions, undefined); assert.equal(snapshot.data.rate_limits, undefined);

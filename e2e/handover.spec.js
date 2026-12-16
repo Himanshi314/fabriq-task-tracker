@@ -41,7 +41,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   // And departments, on the same page.
   await page.getByLabel('New department name').fill('Handover Dept');
   await page.getByRole('button', { name: 'Add Department' }).click();
-  await expect(page.locator('.department-chips')).toContainText('Handover Dept');
+  await expect(page.getByRole('region', { name: 'Departments' }).locator('.department-chips')).toContainText('Handover Dept');
 
   // 3. A colleague who has never used it signs up.
   const context = await browser.newContext();

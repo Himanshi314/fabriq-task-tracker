@@ -29,6 +29,8 @@ export function readConfig(env = process.env) {
     // test suites, written when HR admins created every task, switch this on.
     // Super Admins are people with full control, so they give and take tasks too (SUPER_ADMIN_TASKS=false turns it off).
     superAdminTasks: env.SUPER_ADMIN_TASKS !== 'false',
+    // Email for "Forgot password" links: any SMTP mailbox (Google Workspace, Microsoft 365, Zoho, ...).
+    mail: env.SMTP_HOST ? { host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587), user: env.SMTP_USER || '', pass: env.SMTP_PASS || '', from: env.MAIL_FROM || env.SMTP_USER || '' } : null,
   };
 }
 
