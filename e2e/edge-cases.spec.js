@@ -326,7 +326,10 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
   await expect(editor.getByText('Saving reopens it and moves it back to Active.')).toBeVisible();
+  // Closing with unsaved changes asks first.
+  page.once('dialog', (dialog) => { expect(dialog.message()).toBe('Discard your unsaved changes?'); dialog.accept(); });
   await page.getByRole('button', { name: 'Close dialog' }).click();
+  await expect(editor).toBeHidden();
   await summary.getByRole('button', { name: /^Completed/ }).click();
   await expect(folder('Active', 1)).toHaveAttribute('aria-pressed', 'true');
 

@@ -404,3 +404,9 @@ button.dependency-none { border: 0; background: transparent; padding-left: 0; te
 .person-avatar.small { width: 28px; height: 28px; font-size: 11px; flex: none; }
 .member-chip.wide.lead-role-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 12px; margin: 0 6px 6px 0; font-size: 12px; }
 .member-chip.wide.lead-role-chip button { color: #fff; opacity: .7; }
+/* A click outside a popup with unsaved changes: the popup stays and gives a small nudge. */
+@keyframes modal-nudge { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.modal.nudge { animation: modal-nudge .35s ease; }
+.modal-nudge { margin: 10px 0 0; font-size: 12.5px; color: #8a5a12; background: #fdf4e3; border-radius: 8px; padding: 8px 12px; }
+.draft-note { margin: 0; display: flex; gap: 10px; align-items: center; font-size: 13px; color: #1f6b3d; background: #e6f2ea; border-radius: 8px; padding: 8px 12px; }
+.draft-note .link-button { margin-left: auto; }
