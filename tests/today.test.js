@@ -50,6 +50,22 @@ describe('daily to-do list', () => {
   });
   after(async () => db.close());
 
+  test('a task picked on more than one day and still not done shows how many days', async () => {
+    assert.equal((await ravi.send('post', `/api/tasks/${mine.id}/today`, { picked: true })).status, 200);
+    let row = (await ravi.tracker()).tasks.find((item) => item.id === mine.id);
+    assert.equal(row.pickDays, 1);
+    // He also picked it the two days before and didn't finish it.
+    const by = (await db.prepare('SELECT picked_by FROM daily_picks WHERE task_id=?').get(mine.id)).picked_by;
+    for (const day of ['2020-01-01', '2020-01-02']) await db.prepare('INSERT INTO daily_picks (day,owner_id,task_id,picked_by,picked_at) VALUES (?,?,?,?,?)').run(day, people.Ravi.id, mine.id, by, new Date().toISOString());
+    row = (await ravi.tracker()).tasks.find((item) => item.id === mine.id);
+    assert.equal(row.pickDays, 3);
+    assert.ok(row.lastPicked > '2020-01-02');
+    // His lead sees it too.
+    assert.equal((await lead.tracker()).tasks.find((item) => item.id === mine.id).pickDays, 3);
+    await db.prepare("DELETE FROM daily_picks WHERE day IN ('2020-01-01','2020-01-02')").run();
+    assert.equal((await ravi.send('post', `/api/tasks/${mine.id}/today`, { picked: false })).status, 200);
+  });
+
   test('you pick your own accepted, open tasks for today', async () => {
     const picked = await ravi.send('post', `/api/tasks/${mine.id}/today`, { picked: true });
     assert.equal(picked.status, 200, JSON.stringify(picked.body));

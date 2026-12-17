@@ -35,7 +35,8 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   // The workspace takes the signed-in person's company brand (src/brand.css); sign-in stays joint.
   // The Super Admin is the company-wide view, so it takes the joint fabrIQ and MTV look.
-  const theme = user ? (['admin', 'display'].includes(user.role) ? 'joint' : user.company) : '';
+  // Everyone gets the joint fabrIQ & MTV colours the Super Admin uses.
+  const theme = user ? 'joint' : '';
   useEffect(() => { if (theme) document.documentElement.dataset.company = theme; else delete document.documentElement.dataset.company; }, [theme]);
   async function logout() {
     try { await api('/auth/logout', { method: 'POST', body: {} }); }

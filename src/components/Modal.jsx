@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 
 // dirty: the form has unsaved changes. Then a stray click outside does nothing (the box gives a small nudge),
 // and Escape or the close button ask before throwing the changes away.
-export default function Modal({ title, subtitle, children, onClose, wide = false, busy = false, dirty = false }) {
+export default function Modal({ title, subtitle, children, onClose, wide = false, size = '', busy = false, dirty = false }) {
   const [nudge, setNudge] = useState(false);
   const leave = () => { if (busy) return; if (!dirty || window.confirm('Discard your unsaved changes?')) close.current(); };
   const dialog = useRef(null);
@@ -18,7 +18,7 @@ export default function Modal({ title, subtitle, children, onClose, wide = false
     el.querySelector('input:not([type="hidden"]), select, textarea')?.focus();
     return () => { el.close(); focused?.focus?.(); };
   }, []);
-  return <dialog ref={dialog} className={`modal ${wide ? 'wide' : ''} ${nudge ? 'nudge' : ''}`} aria-labelledby="modal-title" onCancel={(event) => { event.preventDefault(); leave(); }} onClick={(event) => {
+  return <dialog ref={dialog} className={`modal ${wide ? 'wide' : ''} ${size} ${nudge ? 'nudge' : ''}`} aria-labelledby="modal-title" onCancel={(event) => { event.preventDefault(); leave(); }} onClick={(event) => {
     if (event.target !== dialog.current || busy) return;
     if (dirty) { setNudge(true); setTimeout(() => setNudge(false), 450); return; }
     close.current();

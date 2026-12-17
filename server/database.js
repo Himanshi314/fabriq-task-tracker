@@ -343,7 +343,8 @@ export function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role, company: user.company || 'fabriq', ownerId: user.owner_id || '', active: Boolean(user.active), mustChangePassword: Boolean(user.must_change_password), phone: user.phone || '', managerEmail: user.manager_email || '', profileDone: user.profile_done === undefined ? true : Boolean(user.profile_done), createdAt: user.created_at };
 }
 
-const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name, pk.name AS parked_by_name, pt.title AS parent_title
+const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name, pk.name AS parked_by_name, pt.title AS parent_title,
+    (SELECT COUNT(DISTINCT dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS pick_days, (SELECT MAX(dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS last_picked
   FROM tasks t JOIN departments d ON d.id=t.department_id
   LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by LEFT JOIN users a ON a.id=t.assigned_by LEFT JOIN users ar ON ar.id=t.archived_by LEFT JOIN users pk ON pk.id=t.parked_by LEFT JOIN tasks pt ON pt.id=t.parent_id`;
 
@@ -358,6 +359,8 @@ export function mapTask(t) {
     parkedAt: t.parked_at || '', parkedBy: t.parked_at ? t.parked_by_name || '' : '',
     createdAt: t.created_at, updatedAt: t.updated_at, updatedBy: t.updated_by_name || 'Original tracker',
     parentId: t.parent_id || '', parentTitle: t.parent_id ? t.parent_title || '' : '',
+    // How many different days it was picked for "my day": picked again and again but not done means it keeps slipping.
+    pickDays: Number(t.pick_days || 0), lastPicked: t.last_picked || '',
   };
 }
 const DEPENDENCY_SELECT = `SELECT dp.*, t.title AS task_title, t.owner_id AS task_owner_id, tow.name AS task_owner_name,
