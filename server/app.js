@@ -243,6 +243,18 @@ export async function createApp(db, config) {
   });
   const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), // Each person's company comes from their login, so the Super Admin can show fabrIQ and MTV side by side.
     owners: (await db.prepare("SELECT o.*, (SELECT u.company FROM users u WHERE u.owner_id=o.id AND u.active=1 ORDER BY u.created_at LIMIT 1) AS company FROM owners o ORDER BY lower(o.name)").all()).map(({ company, ...owner }) => ({ ...owner, company: company || '' })) });
+  const notificationsFor = async (userId) => {
+    const items = (await db.prepare('SELECT n.*, t.title AS task_title FROM notifications n LEFT JOIN tasks t ON t.id=n.task_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 40').all(userId))
+      .map((n) => ({ id: n.id, taskId: n.task_id || '', kind: n.kind, message: n.message, reason: n.reason, createdAt: n.created_at, read: Boolean(n.read_at) }));
+    return { unread: items.filter((item) => !item.read).length, items };
+  };
+  app.get('/api/notifications', async (req, res) => res.json(await notificationsFor(req.user.id)));
+  app.post('/api/notifications/read', async (req, res) => {
+    const { ids } = z.object({ ids: z.array(z.uuid()).max(100).optional() }).strict().parse(req.body || {});
+    if (ids?.length) for (const id of ids) await db.prepare('UPDATE notifications SET read_at=? WHERE id=? AND user_id=? AND read_at IS NULL').run(now(), id, req.user.id);
+    else await db.prepare('UPDATE notifications SET read_at=? WHERE user_id=? AND read_at IS NULL').run(now(), req.user.id);
+    res.json(await notificationsFor(req.user.id));
+  });
   app.get('/api/tracker', async (req, res) => {
     let tasks = await allTasks(db);
     let { departments, owners } = await catalog();
@@ -276,7 +288,7 @@ export async function createApp(db, config) {
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
       yesterdayPicks = yesterdayPicks.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: true, notifications: await notificationsFor(req.user.id), today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {
@@ -330,7 +342,36 @@ export async function createApp(db, config) {
     const wanted = [...new Set(ids)].filter((id) => id && id !== ownerId);
     const current = (await db.prepare('SELECT owner_id FROM task_partners WHERE task_id=?').all(taskId)).map((row) => row.owner_id);
     for (const id of current) if (!wanted.includes(id)) await db.prepare('DELETE FROM task_partners WHERE task_id=? AND owner_id=?').run(taskId, id);
-    for (const id of wanted) if (!current.includes(id)) await db.prepare('INSERT INTO task_partners (task_id,owner_id,added_by,added_at) VALUES (?,?,?,?)').run(taskId, id, req.user.id, now());
+    // Someone added by another person answers for themselves; adding yourself counts as accepting.
+    for (const id of wanted) if (!current.includes(id)) await db.prepare('INSERT INTO task_partners (task_id,owner_id,added_by,added_at,acceptance) VALUES (?,?,?,?,?)').run(taskId, id, req.user.id, now(), id === req.user.owner_id ? 'accepted' : 'pending');
+  }
+  // How the signed-in person answered a task they're on: the person it was given to, or someone sharing it.
+  const myPart = (who, task) => {
+    if (!who.ownerId) return null;
+    if (task.ownerId === who.ownerId) return { owner: true, acceptance: task.acceptance, due: task.due, dueTime: task.dueTime, declineReason: task.declineReason };
+    const partner = (task.partners || []).find((p) => p.ownerId === who.ownerId);
+    return partner ? { owner: false, ...partner } : null;
+  };
+  // A reason (declining, stepping out, moving a date) goes to whoever gave the task and the person's manager.
+  // Admins see it in the activity log; they aren't notified.
+  async function notifyReason(req, task, { kind, message, reason }) {
+    const actor = await db.prepare('SELECT id, manager_email FROM users WHERE id=?').get(req.user.id);
+    const ids = new Set();
+    if (task.assignedById && task.assignedById !== req.user.id) ids.add(task.assignedById);
+    if (actor?.manager_email) for (const row of await db.prepare('SELECT id FROM users WHERE active=1 AND lower(email)=lower(?)').all(actor.manager_email)) if (row.id !== req.user.id) ids.add(row.id);
+    req.mailQueue ||= [];
+    for (const id of ids) {
+      await db.prepare('INSERT INTO notifications (id,user_id,task_id,kind,message,reason,created_at) VALUES (?,?,?,?,?,?,?)').run(randomUUID(), id, task.id, kind, message, reason || '', now());
+      const user = await db.prepare('SELECT email, name FROM users WHERE id=?').get(id);
+      if (user?.email) req.mailQueue.push({ to: user.email, subject: message, text: `Hi ${(user.name || '').split(' ')[0] || 'there'},\n\n${message}.\n${reason ? `Reason: ${reason}\n` : ''}\nOpen the task tracker: ${config.appOrigin}\n` });
+    }
+  }
+  // Emails go after the change is saved; a failed email never undoes it (the bell still shows it).
+  async function flushMail(req) {
+    for (const mail of req.mailQueue || []) {
+      try { await sendMail(config, mail); } catch (error) { console.error('Notification email failed:', error.message); }
+    }
+    req.mailQueue = [];
   }
   // Finds a project by name (ignoring case and spacing); no name means no project. Only HR admins may start
   // a project by naming it on a task; everyone else starts projects under Project leads.
@@ -346,10 +387,8 @@ export async function createApp(db, config) {
   // A task given to someone else waits for them to accept it; a task you give yourself (or nobody) doesn't.
   const acceptanceFor = (who, ownerId) => ownerId && ownerId !== who.ownerId ? 'pending' : 'accepted';
 
-  const viewOnly = 'The Super Admin account is the company-wide view, so it doesn’t create or assign tasks. People give each other tasks from their own accounts.';
   app.post('/api/tasks', async (req, res) => {
     const pre = await access(req);
-    if (pre.admin && config.superAdminTasks === false) fail(403, viewOnly);
     if (!pre.admin && !pre.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks. Ask your HR admin to link it.');
     const { parentId, ...task } = createTaskSchema.parse(req.body);
     const id = randomUUID();
@@ -401,9 +440,12 @@ export async function createApp(db, config) {
       if (!manager && before.archivedAt) fail(404, 'Task not found.');
       const schema = manager ? patchTaskSchema : asker ? requesterPatchSchema.extend({ status: taskSchema.shape.status.optional() }) : assigneePatchSchema;
       const { version, dueReason, ...patch } = schema.parse(req.body);
+      // A partial update (e.g. only the status) leaves the people sharing the task alone.
+      if (req.body?.partners === undefined) delete patch.partners;
       if (version !== before.version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
       if (before.archivedAt) fail(409, 'This task is archived. Restore it before making changes.');
-      if (!manager && patch.status !== undefined && patch.status !== before.status && before.acceptance !== 'accepted' && !(asker && mine)) fail(409, before.acceptance === 'pending' ? 'Accept this task before updating its status.' : 'This task was declined. Accept it before updating its status.');
+      const answer = mine ? myPart(who, before).acceptance : before.acceptance;
+      if (!manager && patch.status !== undefined && patch.status !== before.status && answer !== 'accepted' && !(asker && mine)) fail(409, answer === 'pending' ? 'Accept this task before updating its status.' : 'This task was declined. Accept it before updating its status.');
       const was = { ...before, partners: before.partners.map((p) => p.ownerId) };
       const next = taskSchema.parse(Object.fromEntries(Object.keys(taskSchema.shape).map((key) => [key, patch[key] ?? was[key]])));
       if (next.status === WAITING && before.status !== WAITING && !await db.prepare('SELECT id FROM task_dependencies WHERE task_id=? AND resolved_at IS NULL').get(before.id)) fail(400, 'Add who this task is waiting on, and it becomes “Dependent on others” by itself.');
@@ -421,7 +463,6 @@ export async function createApp(db, config) {
       // Giving the task to someone new sends it to them to accept; the person who did that is now the asker.
       const reassigned = next.ownerId !== before.ownerId;
       const repartnered = [...new Set(next.partners || was.partners)].sort().join() !== [...was.partners].sort().join();
-      if (who.admin && config.superAdminTasks === false && (reassigned || repartnered)) fail(403, viewOnly);
       const assignedBy = reassigned ? (next.ownerId ? req.user.id : null) : locked.assigned_by;
       const acceptance = reassigned ? acceptanceFor(who, next.ownerId) : before.acceptance;
       // Once someone has committed to a date, it only moves with a reason, and every move is counted.
@@ -430,12 +471,16 @@ export async function createApp(db, config) {
       await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned_by=?,assigned=?,due=?,notes=?,
         updated_at=?,updated_by=?,version=version+1,project_id=?,acceptance=?,decline_reason=?,responded_at=?,due_changes=due_changes+? WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, project?.id || null,
         acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, req.params.id);
-      if (committed) await recordDueChange(req, before, next.due, before.dueTime, dueReason);
+      if (committed) {
+        await recordDueChange(req, before, next.due, before.dueTime, dueReason);
+        await notifyReason(req, before, { kind: 'date', message: `${req.user.name} moved the date of “${next.title}” to ${niceDate(next.due)}`, reason: dueReason });
+      }
       if (patch.partners !== undefined || reassigned) await setPartners(req, before.id, next.ownerId, next.partners);
       if (next.status === WAITING && before.status !== WAITING) await db.prepare('UPDATE tasks SET status_before_wait=? WHERE id=?').run(before.status, before.id);
       await audit(db, req.user, reassigned && next.ownerId ? 'assigned' : 'updated', 'task', before.id, next.title, before, await getTask(db, before.id));
       if (next.status !== before.status) await syncParent(req, before.parentId);
     });
+    await flushMail(req);
     res.json({ task: await getTask(db, req.params.id) });
   });
 
@@ -444,26 +489,35 @@ export async function createApp(db, config) {
     await db.prepare('INSERT INTO task_due_changes (id,task_id,old_due,old_time,new_due,new_time,reason,overdue,changed_by,changed_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(randomUUID(), before.id, before.due, before.dueTime, due, dueTime, reason, overdue ? 1 : 0, req.user.id, now());
   }
-  // The receiver answers an ask: accept with the date (and time) they'll finish by, or decline with a reason.
+  // Everyone a task was given to answers it for themselves: the person it's for and anyone sharing it.
+  // Each accepts with the date (and time) they'll finish by and can start straight away, or declines with a reason.
   async function receiverTask(req, id, version) {
     const who = await access(req);
     const task = await getTask(db, id);
     if (!task || task.archivedAt) fail(404, 'Task not found.');
-    if (!who.ownerId || task.ownerId !== who.ownerId) fail(403, 'Only the person this task was given to can answer it.');
+    const part = myPart(who, task);
+    if (!part) fail(403, 'Only the people this task was given to can answer it.');
     if (task.version !== version) fail(409, 'Someone updated this task. Load the latest task and review it before answering.');
-    return task;
+    return { who, task, part };
   }
+  const setPartner = (taskId, ownerId, fields) => db.prepare(`UPDATE task_partners SET ${Object.keys(fields).map((key) => `${key}=?`).join(',')} WHERE task_id=? AND owner_id=?`).run(...Object.values(fields), taskId, ownerId);
+  const touch = (req, taskId) => db.prepare('UPDATE tasks SET updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(now(), req.user.id, taskId);
   app.post('/api/tasks/:id/accept', async (req, res) => {
     const { due, dueTime, version } = acceptSchema.parse(req.body);
     await transaction(db, async () => {
       await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
-      const task = await receiverTask(req, req.params.id, version);
-      if (task.acceptance === 'accepted') fail(409, 'You’ve already accepted this task.');
+      const { who, task, part } = await receiverTask(req, req.params.id, version);
+      if (part.acceptance === 'accepted') fail(409, 'You’ve already accepted this task.');
       validateDates({ assigned: task.assigned, due });
       await checkSubtaskDue(task.parentId, due);
-      await checkParentDue(task.id, due);
-      await db.prepare(`UPDATE tasks SET acceptance='accepted',due=?,due_time=?,decline_reason='',responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(due, dueTime, now(), now(), req.user.id, task.id);
-      await audit(db, req.user, 'accepted', 'task', task.id, task.title, task, await getTask(db, task.id));
+      if (part.owner) {
+        await checkParentDue(task.id, due);
+        await db.prepare(`UPDATE tasks SET acceptance='accepted',due=?,due_time=?,decline_reason='',responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(due, dueTime, now(), now(), req.user.id, task.id);
+      } else {
+        await setPartner(task.id, who.ownerId, { acceptance: 'accepted', due, due_time: dueTime, decline_reason: '', responded_at: now() });
+        await touch(req, task.id);
+      }
+      await audit(db, req.user, part.owner ? 'accepted' : 'accepted (shared task)', 'task', task.id, task.title, task, await getTask(db, task.id));
     });
     res.json({ task: await getTask(db, req.params.id) });
   });
@@ -471,10 +525,55 @@ export async function createApp(db, config) {
     const { reason, version } = declineSchema.parse(req.body);
     await transaction(db, async () => {
       await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
-      const task = await receiverTask(req, req.params.id, version);
-      if (task.acceptance !== 'pending') fail(409, task.acceptance === 'accepted' ? 'You’ve already accepted this task. Ask whoever gave it to you to reassign it.' : 'You’ve already declined this task.');
-      await db.prepare(`UPDATE tasks SET acceptance='declined',decline_reason=?,responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(reason, now(), now(), req.user.id, task.id);
+      const { who, task, part } = await receiverTask(req, req.params.id, version);
+      if (part.acceptance !== 'pending') fail(409, part.acceptance === 'accepted' ? 'You’ve already accepted this task. Use “Step out” and give a reason instead.' : 'You’ve already declined this task.');
+      if (part.owner) await db.prepare(`UPDATE tasks SET acceptance='declined',decline_reason=?,responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(reason, now(), now(), req.user.id, task.id);
+      else { await setPartner(task.id, who.ownerId, { acceptance: 'declined', decline_reason: reason, responded_at: now() }); await touch(req, task.id); }
       await audit(db, req.user, 'declined', 'task', task.id, task.title, task, await getTask(db, task.id));
+      await notifyReason(req, task, { kind: 'declined', message: `${req.user.name} declined “${task.title}”`, reason });
+    });
+    await flushMail(req);
+    res.json({ task: await getTask(db, req.params.id) });
+  });
+  // Someone who accepted can step out later (they can't do it, or not in time), always with a reason.
+  app.post('/api/tasks/:id/withdraw', async (req, res) => {
+    const { reason, version } = declineSchema.parse(req.body);
+    await transaction(db, async () => {
+      await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
+      const { who, task, part } = await receiverTask(req, req.params.id, version);
+      if (part.acceptance !== 'accepted') fail(409, 'You haven’t accepted this task.');
+      if (task.status === 'Done') fail(409, 'This task is done.');
+      if (part.owner) await db.prepare(`UPDATE tasks SET acceptance='declined',decline_reason=?,responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(reason, now(), now(), req.user.id, task.id);
+      else { await setPartner(task.id, who.ownerId, { acceptance: 'declined', decline_reason: reason, responded_at: now() }); await touch(req, task.id); }
+      await db.prepare('DELETE FROM daily_picks WHERE task_id=? AND owner_id=?').run(task.id, who.ownerId);
+      await audit(db, req.user, 'stepped out', 'task', task.id, task.title, task, await getTask(db, task.id));
+      await notifyReason(req, task, { kind: 'withdrew', message: `${req.user.name} stepped out of “${task.title}”`, reason });
+    });
+    await flushMail(req);
+    res.json({ task: await getTask(db, req.params.id) });
+  });
+  // Whoever gave the task (or its managers) asks someone who declined to look at it again.
+  app.post('/api/tasks/:id/people/:ownerId/reask', async (req, res) => {
+    const { version } = z.object({ version: versionSchema }).strict().parse(req.body);
+    await transaction(db, async () => {
+      await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
+      const who = await access(req);
+      const task = await getTask(db, req.params.id);
+      if (!task || task.archivedAt) fail(404, 'Task not found.');
+      if (task.assignedById !== who.userId && !manages(who, task)) fail(403, 'Only whoever gave this task, its project’s leads and Admins can ask again.');
+      if (task.version !== version) fail(409, 'Someone updated this task. Load the latest task and try again.');
+      const target = req.params.ownerId;
+      if (task.ownerId === target) {
+        if (task.acceptance !== 'declined') fail(409, 'They haven’t declined this task.');
+        await db.prepare(`UPDATE tasks SET acceptance='pending',decline_reason='',responded_at=NULL,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(now(), req.user.id, task.id);
+      } else {
+        const partner = task.partners.find((p) => p.ownerId === target);
+        if (!partner) fail(404, 'This person isn’t on this task.');
+        if (partner.acceptance !== 'declined') fail(409, 'They haven’t declined this task.');
+        await setPartner(task.id, target, { acceptance: 'pending', decline_reason: '', responded_at: null });
+        await touch(req, task.id);
+      }
+      await audit(db, req.user, 'asked again', 'task', task.id, task.title, task, await getTask(db, task.id));
     });
     res.json({ task: await getTask(db, req.params.id) });
   });
@@ -489,7 +588,7 @@ export async function createApp(db, config) {
       if (!task || (task.archivedAt && picked)) fail(404, 'Task not found.');
       if (!doing(who, task)) fail(403, 'You can only plan your own day, with tasks given to you.');
       if (picked) {
-        if (task.acceptance !== 'accepted') fail(409, 'Accept this task before planning it for today.');
+        if (myPart(who, task)?.acceptance !== 'accepted') fail(409, 'Accept this task before planning it for today.');
         if (task.status === 'Done') fail(409, 'This task is already done.');
         if (task.parkedAt) fail(409, 'This task is parked for later. Unpark it to plan it for today.');
         if (await db.prepare('SELECT 1 AS x FROM daily_picks WHERE day=? AND owner_id=? AND task_id=?').get(day, who.ownerId, task.id)) return;
@@ -514,16 +613,29 @@ export async function createApp(db, config) {
       if (!task || task.archivedAt) fail(404, 'Task not found.');
       if (!manages(who, task) && !doing(who, task)) fail(403, 'Only the people doing this task or its project’s leads can move its date.');
       if (task.version !== version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
-      if (task.acceptance !== 'accepted') fail(409, 'This task hasn’t been accepted yet.');
       if (task.status === 'Done') fail(409, 'This task is done.');
-      if (due === task.due && dueTime === task.dueTime) fail(400, 'Choose a different date or time.');
       validateDates({ assigned: task.assigned, due });
       await checkSubtaskDue(task.parentId, due);
-      await checkParentDue(task.id, due);
-      await db.prepare('UPDATE tasks SET due=?,due_time=?,due_changes=due_changes+1,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(due, dueTime, now(), req.user.id, task.id);
-      await recordDueChange(req, task, due, dueTime, reason);
-      await audit(db, req.user, 'changed due date', 'task', task.id, task.title, { due: task.due, dueTime: task.dueTime }, { due, dueTime, reason });
+      const part = myPart(who, task);
+      // Someone sharing the task moves their own date; the person it's for and its managers move the task's.
+      if (part && !part.owner && !manages(who, task)) {
+        if (part.acceptance !== 'accepted') fail(409, 'Accept this task first.');
+        if (due === part.due && dueTime === part.dueTime) fail(400, 'Choose a different date or time.');
+        await setPartner(task.id, who.ownerId, { due, due_time: dueTime });
+        await db.prepare('UPDATE tasks SET due_changes=due_changes+1,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(now(), req.user.id, task.id);
+        await recordDueChange(req, { ...task, due: part.due, dueTime: part.dueTime }, due, dueTime, reason);
+        await audit(db, req.user, 'changed their date', 'task', task.id, task.title, { due: part.due, dueTime: part.dueTime }, { due, dueTime, reason });
+      } else {
+        if (task.acceptance !== 'accepted') fail(409, 'This task hasn’t been accepted yet.');
+        if (due === task.due && dueTime === task.dueTime) fail(400, 'Choose a different date or time.');
+        await checkParentDue(task.id, due);
+        await db.prepare('UPDATE tasks SET due=?,due_time=?,due_changes=due_changes+1,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(due, dueTime, now(), req.user.id, task.id);
+        await recordDueChange(req, task, due, dueTime, reason);
+        await audit(db, req.user, 'changed due date', 'task', task.id, task.title, { due: task.due, dueTime: task.dueTime }, { due, dueTime, reason });
+      }
+      await notifyReason(req, task, { kind: 'date', message: `${req.user.name} moved the date of “${task.title}” to ${niceDate(due)}`, reason });
     });
+    await flushMail(req);
     res.json({ task: await getTask(db, req.params.id) });
   });
   app.delete('/api/tasks/:id', requireAdmin, async (req, res) => {

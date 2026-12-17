@@ -9,9 +9,12 @@ export function csvCell(value) {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
+// Who accepted, who hasn't answered and who declined or stepped out (with their reason), for each person on a task.
+const answerText = (name, acceptance, reason) => !name ? '' : acceptance === 'declined' ? `${name}: declined${reason ? ` (${reason})` : ''}` : acceptance === 'pending' ? `${name}: waiting to accept` : `${name}: accepted`;
+const answers = (task) => [answerText(task.owner, task.acceptance, task.declineReason), ...(task.partners || []).map((p) => answerText(p.name, p.acceptance, p.declineReason))].filter(Boolean).join('; ');
 export function createCsv(tasks, today) {
-  const header = ['S.no', 'Department', 'Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Last updated', 'Updated by'];
-  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, task.updatedAt, task.updatedBy]);
+  const header = ['S.no', 'Department', 'Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Shared with', 'Answers & reasons', 'Times date moved', 'Last updated', 'Updated by'];
+  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, (task.partners || []).map((p) => p.name).join(', '), answers(task), task.dueChanges || 0, task.updatedAt, task.updatedBy]);
   return '\uFEFF' + [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }
 

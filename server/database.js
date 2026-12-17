@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 17) throw new Error('This database was created by a newer app version.');
+    if (version > 18) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -262,6 +262,25 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (17);
       `);
     }
+    if (version < 18) {
+      // Everyone on a shared task answers for themselves: accept with their own date, or decline (or later
+      // step out) with a reason. People already sharing a task count as accepted. Reasons notify the person
+      // who gave the task and the person's manager.
+      await db.exec(`
+        ALTER TABLE task_partners ADD COLUMN acceptance TEXT NOT NULL DEFAULT 'accepted';
+        ALTER TABLE task_partners ADD COLUMN due TEXT NOT NULL DEFAULT '';
+        ALTER TABLE task_partners ADD COLUMN due_time TEXT NOT NULL DEFAULT '';
+        ALTER TABLE task_partners ADD COLUMN decline_reason TEXT NOT NULL DEFAULT '';
+        ALTER TABLE task_partners ADD COLUMN responded_at TEXT;
+        CREATE TABLE notifications (
+          id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          task_id TEXT REFERENCES tasks(id) ON DELETE CASCADE, kind TEXT NOT NULL, message TEXT NOT NULL,
+          reason TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, read_at TEXT
+        );
+        CREATE INDEX notifications_user ON notifications(user_id, created_at);
+        INSERT INTO schema_migrations (version) VALUES (18);
+      `);
+    }
   });
 }
 
@@ -378,9 +397,9 @@ export async function allProjects(db) {
   return projects.map((p) => ({ id: p.id, name: p.name, taskCount: counts.get(p.id) || 0, leads: leads.filter((row) => row.project_id === p.id).map((row) => ({ ownerId: row.owner_id, name: row.name, roleId: row.role_id || 'owner', role: row.role || 'Owner' })), members: people(members, p.id) }));
 }
 async function partnersBy(db, taskId) {
-  const rows = await db.prepare(`SELECT tp.task_id, tp.owner_id, o.name FROM task_partners tp JOIN owners o ON o.id=tp.owner_id ${taskId ? 'WHERE tp.task_id=?' : ''} ORDER BY tp.added_at, lower(o.name)`).all(...(taskId ? [taskId] : []));
+  const rows = await db.prepare(`SELECT tp.task_id, tp.owner_id, o.name, tp.acceptance, tp.due, tp.due_time, tp.decline_reason, tp.responded_at FROM task_partners tp JOIN owners o ON o.id=tp.owner_id ${taskId ? 'WHERE tp.task_id=?' : ''} ORDER BY tp.added_at, lower(o.name)`).all(...(taskId ? [taskId] : []));
   const map = new Map();
-  for (const row of rows) { if (!map.has(row.task_id)) map.set(row.task_id, []); map.get(row.task_id).push({ ownerId: row.owner_id, name: row.name }); }
+  for (const row of rows) { if (!map.has(row.task_id)) map.set(row.task_id, []); map.get(row.task_id).push({ ownerId: row.owner_id, name: row.name, acceptance: row.acceptance || 'accepted', due: row.due || '', dueTime: row.due_time || '', declineReason: row.decline_reason || '', respondedAt: row.responded_at || '' }); }
   return map;
 }
 export async function allTasks(db) {

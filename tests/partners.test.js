@@ -46,8 +46,17 @@ describe('shared tasks', () => {
     const forPriya = (await priya.tracker()).tasks.find((t) => t.title === 'Vendor list');
     assert.ok(forPriya, 'Priya sees the shared task');
     assert.equal((await other.tracker()).tasks.length, 0);
-    // Arjun accepts (it was given to him); then Priya can update it too.
-    const accepted = await arjun.send('post', `/api/tasks/${forPriya.id}/accept`, { due: '2026-12-20', version: forPriya.version });
+    // Each person answers on their own, in any order. Priya accepts first and can start while Arjun hasn't answered.
+    assert.equal(forPriya.partners[0].acceptance, 'pending');
+    assert.equal((await priya.send('patch', `/api/tasks/${forPriya.id}`, { status: 'Done', version: forPriya.version })).status, 409);
+    const priyaIn = await priya.send('post', `/api/tasks/${forPriya.id}/accept`, { due: '2026-12-18', dueTime: '16:00', version: forPriya.version });
+    assert.equal(priyaIn.status, 200, JSON.stringify(priyaIn.body));
+    assert.deepEqual([priyaIn.body.task.partners[0].acceptance, priyaIn.body.task.partners[0].due, priyaIn.body.task.acceptance], ['accepted', '2026-12-18', 'pending']);
+    const started = await priya.send('patch', `/api/tasks/${forPriya.id}`, { status: 'In progress', version: priyaIn.body.task.version });
+    assert.equal(started.status, 200, JSON.stringify(started.body));
+    assert.equal(started.body.task.partners.length, 1, 'changing only the status keeps the people sharing it');
+    // Arjun accepts later, with his own date.
+    const accepted = await arjun.send('post', `/api/tasks/${forPriya.id}/accept`, { due: '2026-12-20', version: started.body.task.version });
     assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
     const updated = await priya.send('patch', `/api/tasks/${forPriya.id}`, { status: 'Done', version: accepted.body.task.version });
     assert.equal(updated.status, 200, JSON.stringify(updated.body));
