@@ -190,8 +190,8 @@ test('account creation defaults to viewer, validates duplicates, copies credenti
   await expect(dialog.getByRole('alert')).toContainText('already exists');
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Duplicate colleague');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  page.once('dialog', (confirm) => confirm.dismiss());
   await page.getByRole('button', { name: 'Reset password for Copied colleague' }).click();
+  await page.getByRole('dialog').filter({ has: page.getByRole('button', { name: 'Create temporary password' }) }).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('.secret-value')).toHaveCount(0);
 });
 

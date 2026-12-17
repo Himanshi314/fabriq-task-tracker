@@ -109,7 +109,7 @@ export async function createApp(db, config) {
   const sent = { message: `If that email has an account, a reset link is on its way. It works for ${RESET_MINUTES} minutes. Check spam too.` };
   app.post('/api/auth/forgot', forgotIpLimiter, forgotLimiter, async (req, res) => {
     const { email } = forgotSchema.parse(req.body);
-    if (config.production && !config.mail) fail(503, 'Email reset isn’t set up yet. Ask a Super Admin to reset your password.');
+    if (config.production && !config.mail) fail(503, 'Email reset isn’t set up yet. Ask your Super Admin for a temporary password (Access & Logins → Reset password).');
     const user = await db.prepare('SELECT * FROM users WHERE lower(email)=lower(?) AND active=1').get(email);
     if (!user) return res.json(sent);
     const token = randomBytes(32).toString('hex');

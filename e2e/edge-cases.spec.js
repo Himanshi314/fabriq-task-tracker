@@ -220,10 +220,11 @@ test('account promotion, disabling, password reset and logout work in the browse
   await expect(row.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
   await page.getByLabel('Access for QA Colleague').selectOption('viewer');
   await expect(page.getByLabel('Access for QA Colleague')).toHaveValue('viewer');
-  page.once('dialog', (dialog) => dialog.accept());
   await row.getByRole('button', { name: 'Reset password for QA Colleague' }).click();
+  await page.getByRole('button', { name: 'Create temporary password' }).click();
   await expect(page.locator('.secret-value')).toBeVisible();
   const resetPassword = await page.locator('.secret-value').textContent();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await viewer.getByLabel('Password', { exact: true }).fill(resetPassword);
   await viewer.getByRole('button', { name: 'Sign In', exact: true }).click();
   await expect(viewer.getByRole('heading', { name: 'Make it your password.' })).toBeVisible();

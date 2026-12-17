@@ -586,3 +586,5 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
   .super-bar .topbar-search { order: 5; flex-basis: 100%; }
   .app-shell .super-bar .page-tabs { flex: 1; min-width: 0; }
 }
+.credentials-box.in-modal { margin: 0; }
+.credentials-box.in-modal .secret-value { font-family: ui-monospace, Consolas, monospace; font-size: 15px; user-select: all; word-break: break-all; }
