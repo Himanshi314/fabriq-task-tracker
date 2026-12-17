@@ -17,7 +17,7 @@ test('a member opens the activity log of their own tasks', async ({ browser }) =
   await page.getByLabel('Work Email').fill('meera@fabriq.example');
   await page.getByLabel('Password', { exact: true }).fill('Meera password 2026!!');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await page.getByRole('heading', { name: /Welcome back/ }).waitFor();
+  await page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / }).waitFor();
   await page.getByRole('button', { name: 'Show menu' }).click();
   await page.getByRole('button', { name: 'Activity Log' }).click();
   await expect(page.getByRole('dialog')).toContainText('Vendor onboarding checklist');

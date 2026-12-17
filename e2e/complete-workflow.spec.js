@@ -7,7 +7,7 @@ async function signIn(page, email = 'qa@example.com', password = 'QA admin passw
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 }
 async function write(page, method, endpoint, body = {}) {
   const { csrfToken } = await (await page.request.get('/api/auth/me')).json();
@@ -217,7 +217,7 @@ test('password mismatch and incorrect current password recover, and old sessions
   await expect(colleague.getByRole('alert')).toContainText('Current password is incorrect');
   await colleague.getByLabel('Temporary password').fill(initial);
   await colleague.getByRole('button', { name: 'Save password' }).click();
-  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   const otherCtx = await browser.newContext({ baseURL });
   const other = await otherCtx.newPage();
   await signIn(other, 'own.password@example.com', 'Browser own permanent password 7!');
@@ -233,7 +233,7 @@ test('password mismatch and incorrect current password recover, and old sessions
   await expect(colleague.getByRole('dialog')).toHaveCount(0);
   await other.getByRole('button', { name: 'Refresh tasks' }).click();
   await expect(other.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
-  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await ctx.close(); await otherCtx.close();
 });
 
@@ -303,7 +303,7 @@ test('initial connection and sign-in failures can be retried without losing inpu
   await expect(page.getByLabel('Work email')).toHaveValue('qa@example.com');
   await page.unroute('**/api/auth/login');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await page.route('**/api/users', (route) => route.abort('failed'));
   await page.getByRole('button', { name: 'Manage access' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot connect');

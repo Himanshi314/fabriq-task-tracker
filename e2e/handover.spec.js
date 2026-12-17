@@ -14,7 +14,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-company', 'joint');
   // Its sidebar starts hidden for the shared screen; pages are tabs, and the menu can be shown again.
   await expect(page.locator('.sidebar')).toBeHidden();
@@ -67,7 +67,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   await colleague.getByLabel('Your manager’s email').fill('qa@example.com');
   await colleague.getByLabel('I work on Handover Project').check();
   await colleague.getByRole('button', { name: /^Save/ }).click();
-  await expect(colleague.getByRole('heading', { name: 'Welcome back, Nisha.' })).toBeVisible();
+  await expect(colleague.getByRole('heading', { name: /^Good (morning|afternoon|evening), Nisha\.$/ })).toBeVisible();
   await expect(colleague.getByRole('region', { name: 'Open Task Ageing' })).toBeVisible();
 
   // 5. Their first task, in their project.

@@ -5,7 +5,7 @@ async function signIn(page, email = 'qa@example.com', password = 'QA admin passw
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 }
 
 async function write(page, method, endpoint, body = {}) {
@@ -197,7 +197,7 @@ test('account promotion, disabling, password reset and logout work in the browse
   await viewer.getByLabel('New password', { exact: true }).fill('QA colleague changed password 7!');
   await viewer.getByLabel('Confirm new password').fill('QA colleague changed password 7!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Manage access' }).click();
@@ -233,7 +233,7 @@ test('account promotion, disabling, password reset and logout work in the browse
   await viewer.getByLabel('Confirm new password').fill('QA colleague final password 7!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
   await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
-  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await viewer.locator('.account-menu > summary').click();
   await viewer.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(viewer.getByRole('heading', { name: 'Welcome back' })).toBeVisible();

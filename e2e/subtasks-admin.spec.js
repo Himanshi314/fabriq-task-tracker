@@ -10,7 +10,7 @@ async function superAdmin(page) {
   await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 }
 async function signUp(browser, email, name) {
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3004', viewport: { width: 1366, height: 768 } });
@@ -24,7 +24,7 @@ async function signUp(browser, email, name) {
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Full name').fill(name);
   await page.getByRole('button', { name: /^Save/ }).click();
-  await expect(page.getByRole('heading', { name: /^Welcome back/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
   return page;
 }
 async function signIn(page, email, password) {
@@ -33,7 +33,7 @@ async function signIn(page, email, password) {
   await page.getByLabel('Work email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^Welcome back/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
 }
 const plusDays = (days) => { const date = new Date(Date.now() + days * 86400000); return date.toISOString().slice(0, 10); };
 

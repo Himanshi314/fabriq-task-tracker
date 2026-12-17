@@ -15,7 +15,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'Manage access' }).click();
   const settings = page.getByRole('dialog');

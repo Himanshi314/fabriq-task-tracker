@@ -12,7 +12,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await page.getByLabel('New password', { exact: true }).fill('Permanent admin password 2026!');
   await page.getByLabel('Confirm new password').fill('Permanent admin password 2026!');
   await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/desktop-preview.png', fullPage: true });
 
@@ -58,7 +58,7 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await viewer.getByLabel('New password', { exact: true }).fill('Permanent viewer password 2026!');
   await viewer.getByLabel('Confirm new password').fill('Permanent viewer password 2026!');
   await viewer.getByRole('button', { name: 'Save password' }).click();
-  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(viewer.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   // Linked to a person, a viewer can give someone a task like anyone else, but has none of HR's tools.
   await expect(viewer.getByRole('button', { name: 'Add Task', exact: true })).toBeVisible();
   await expect(viewer.getByRole('button', { name: 'Manage access' })).toHaveCount(0);

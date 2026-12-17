@@ -7,7 +7,7 @@ async function signIn(page, viewer = false) {
   await page.getByRole('radio', { name: 'fabrIQ' }).check(); await page.getByLabel('Work email').fill(viewer ? 'qa.viewer@example.com' : 'qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill(viewer ? 'QA viewer password 2026!' : 'QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 }
 
 test('HTTPS admin sign-in, Secure sessions, task editing and exports work under production CSP', async ({ page, context }) => {

@@ -11,7 +11,7 @@ async function superAdmin(page) {
   await page.getByLabel('Work email').fill('qa@example.com');
   await page.getByLabel('Password', { exact: true }).fill('QA admin password 2026!');
   await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
 }
 async function signUp(browser, email, name, profile = async () => {}) {
   const context = await browser.newContext({ baseURL: 'http://127.0.0.1:3004', viewport: { width: 1440, height: 1000 } });
@@ -27,7 +27,7 @@ async function signUp(browser, email, name, profile = async () => {}) {
   await page.getByLabel('Full name').fill(name);
   await profile(page);
   await page.getByRole('button', { name: /^Save/ }).click();
-  await expect(page.getByRole('heading', { name: /^Welcome back/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
   return page;
 }
 

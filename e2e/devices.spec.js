@@ -48,7 +48,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   await mobileInputs(page);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa@example.com', 'QA admin password 2026!');
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   const unique = testInfo.project.name.replaceAll('-', '_');
   const departmentName = `D_${unique}_`.padEnd(80, 'D');
   const ownerName = `O_${unique}_`.padEnd(80, 'O');
@@ -130,7 +130,7 @@ test('sign-in, admin tasks, settings, password and viewer remain usable on this 
   if (!await page.getByRole('button', { name: 'Sign out', exact: true }).isVisible()) await page.locator('.account-menu > summary').click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await signIn(page, 'qa.viewer@example.com', 'QA viewer password 2026!');
-  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Welcome back, )/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Workspace Overview|Good (morning|afternoon|evening), )/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Task', exact: true })).toHaveCount(0);
   await page.getByRole('group', { name: 'Task folders' }).getByRole('button', { name: /^Completed/ }).click();
   await page.getByRole('button', { name: `View ${title}`, exact: true }).click();
