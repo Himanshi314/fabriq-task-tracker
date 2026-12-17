@@ -12,7 +12,9 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).map((part) => part[
 
 // The directory of everyone who has signed up: their contact details, who they report to, their projects and
 // how their tasks are going. Everyone can see it; only Super Admins manage accounts (onManage).
-export default function People({ onManage }) {
+export default function People({ onManage, onOpen }) {
+  // Clicking someone opens their overview (only people with tasks, i.e. linked to a person).
+  const nameOf = (person) => onOpen && person.ownerId ? <button className="person-open" onClick={() => onOpen(person.ownerId)} title={`Open ${person.name}’s overview`}>{person.name}</button> : person.name;
   const [people, setPeople] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -29,7 +31,7 @@ export default function People({ onManage }) {
     && (!query.trim() || [person.name, person.email, person.manager?.email, person.manager?.name, ...person.working].join(' ').toLowerCase().includes(query.trim().toLowerCase())));
   const pending = (people || []).filter((person) => person.role !== 'admin' && !person.profileDone).length;
   return <section className="page-panel" aria-label="People directory">
-    <div className="page-panel-head"><div><h1>People Directory</h1><p>Everyone across fabrIQ and MEIL Tech Ventures: how to reach them, who they report to and their projects.</p></div>{onManage && <button className="button" onClick={onManage}><KeyRound size={15} />Access & Passwords</button>}</div>
+    <div className="page-panel-head"><div><h1>People Directory</h1><p>Everyone across fabrIQ and MEIL Tech Ventures: how to reach them, who they report to and their projects.</p></div>{onManage && <button className="button" onClick={onManage}><KeyRound size={15} />Manage Access</button>}</div>
     {error && <p className="form-error" role="alert">{error}</p>}
     {!people ? !error && <p className="muted">Loading people…</p> : <>
       <div className="people-summary">
@@ -44,7 +46,7 @@ export default function People({ onManage }) {
         <thead><tr><th>#</th><th>Name</th><th>Company</th><th>Access</th><th>Reports to</th><th>Projects</th><th>Tasks</th><th>Overdue</th><th>Avg age</th></tr></thead>
         <tbody>{shown.map((person, index) => { const filled = person.role === 'admin' || person.profileDone; return <tr key={person.id} className={person.active ? '' : 'inactive'}>
           <td className="num">{index + 1}</td>
-          <td><div className="pt-name"><span className={`person-avatar small ${person.company}`}>{initials(person.name)}</span><div><strong>{person.name}</strong><span>{person.email}</span></div></div></td>
+          <td><div className="pt-name"><span className={`person-avatar small ${person.company}`}>{initials(person.name)}</span><div><strong>{nameOf(person)}</strong><span>{person.email}</span></div></div></td>
           <td><span className={`company-tag ${person.company}`}>{COMPANY[person.company]}</span></td>
           <td>{ROLE_LABELS[person.role] || person.role}{!person.active && <em> · Disabled</em>}</td>
           <td>{person.manager ? person.manager.name || person.manager.email : <em>—</em>}</td>
@@ -57,7 +59,7 @@ export default function People({ onManage }) {
       <div className="people-grid">{shown.map((person) => {
         const percent = person.tasks.total ? Math.round(person.tasks.done / person.tasks.total * 100) : 0;
         return <article key={person.id} className={`person-card ${person.active ? '' : 'inactive'}`}>
-          <header><span className={`person-avatar ${person.company}`}>{initials(person.name)}</span><div><h3>{person.name}</h3><span className="person-role">{ROLE_LABELS[person.role] || person.role} · {COMPANY[person.company]}{!person.active && ' · Disabled'}</span></div></header>
+          <header><span className={`person-avatar ${person.company}`}>{initials(person.name)}</span><div><h3>{nameOf(person)}</h3><span className="person-role">{ROLE_LABELS[person.role] || person.role} · {COMPANY[person.company]}{!person.active && ' · Disabled'}</span></div></header>
           <ul className="person-facts">
             <li><Mail size={14} /><span>{person.email}</span></li>
             <li><Crown size={14} /><span>{person.manager ? <>Reports to {person.manager.name || person.manager.email}{!person.manager.joined && <em> (not joined yet)</em>}</> : <em>No manager given</em>}</span></li>

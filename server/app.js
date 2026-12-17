@@ -8,8 +8,8 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { allTasks, getTask, allDependencies, getDependency, allProjects, leadRoles, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
-import { authenticate, requireAdmin, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
-import { taskSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
+import { authenticate, requireAdmin, requireStaff, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
+import { taskSchema, createTaskSchema, adminRoleSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
 import { todayIn, emailMatchesCompany, companyForEmail } from './config.js';
 import { COMPANY_NAMES, WAITING } from '../shared/constants.js';
 import { createCsv, createPdf } from './reports.js';
@@ -256,13 +256,17 @@ export async function createApp(db, config) {
     // Only HR admins see every task. Everyone else (assignees and viewers) sees the active tasks given to
     // them, the tasks they asked others to do, every task of the projects they lead, what those tasks wait
     // on, and what other people are waiting on them for.
-    if (!['admin', 'display'].includes(req.user.role)) {
+    if (!['admin', 'display', 'coordinator'].includes(req.user.role)) {
       // A login not linked to a person has no tasks of its own (blank never matches blank).
       const me = req.user.owner_id || null;
       const led = new Set(me ? projects.filter((p) => p.leads.some((l) => l.ownerId === me)).map((p) => p.id) : []);
       const reports = new Set(team);
       const onIt = (task, id) => task.ownerId === id || task.partners.some((p) => p.ownerId === id);
+      const all = tasks;
       tasks = tasks.filter((task) => (!task.archivedAt && ((me && onIt(task, me)) || task.assignedById === req.user.id || [...reports].some((id) => onIt(task, id)))) || (task.projectId && led.has(task.projectId)));
+      // Whoever sees a task also sees its subtasks, whoever they're given to.
+      const seen = new Set(tasks.map((task) => task.id));
+      tasks = [...tasks, ...all.filter((task) => task.parentId && seen.has(task.parentId) && !seen.has(task.id) && !task.archivedAt)];
       const mine = new Set(tasks.map((task) => task.id));
       dependencies = dependencies.filter((item) => mine.has(item.taskId) || (me && item.waitingOnId === me));
       dueChanges = dueChanges.filter((item) => mine.has(item.taskId));
@@ -283,9 +287,38 @@ export async function createApp(db, config) {
     const actor = await db.prepare('SELECT role,owner_id,active FROM users WHERE id=?').get(req.user.id);
     if (!actor?.active) fail(403, 'Your account is disabled.');
     const leads = actor.owner_id ? new Set((await db.prepare('SELECT project_id FROM project_leads WHERE owner_id=?').all(actor.owner_id)).map((row) => row.project_id)) : new Set();
-    return { admin: actor.role === 'admin', ownerId: actor.owner_id || '', leads, userId: req.user.id };
+    // Admins run every task like a Super Admin; only deleting stays with Super Admins.
+    return { admin: actor.role === 'admin', staff: ['admin', 'coordinator'].includes(actor.role), ownerId: actor.owner_id || '', leads, userId: req.user.id };
   }
-  const manages = (who, task) => who.admin || Boolean(task.projectId && who.leads.has(task.projectId));
+  const manages = (who, task) => who.staff || Boolean(task.projectId && who.leads.has(task.projectId));
+  // Subtasks: never due after their main task, and the main task is done only once every subtask is.
+  const niceDate = (value) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  async function checkSubtaskDue(parentId, due) {
+    if (!parentId || !due) return;
+    const parent = await db.prepare('SELECT due FROM tasks WHERE id=?').get(parentId);
+    if (parent?.due && due > parent.due) fail(400, `A subtask can’t be due after its main task (${niceDate(parent.due)}). Pick an earlier date, or move the main task’s date first.`);
+  }
+  async function checkParentDue(taskId, due) {
+    if (!due) return;
+    const row = await db.prepare("SELECT max(due) AS latest FROM tasks WHERE parent_id=? AND archived_at IS NULL AND status<>'Done' AND due<>''").get(taskId);
+    if (row?.latest && due < row.latest) fail(400, `Its subtasks are due as late as ${niceDate(row.latest)}. Move those dates first, or pick a later date.`);
+  }
+  async function openSubtasks(taskId) {
+    const row = await db.prepare("SELECT count(*) AS total, sum(CASE WHEN status='Done' THEN 0 ELSE 1 END) AS open FROM tasks WHERE parent_id=? AND archived_at IS NULL").get(taskId);
+    return { total: Number(row?.total || 0), open: Number(row?.open || 0) };
+  }
+  // Keeps a main task in step with its subtasks: done when the last one is done, reopened when one reopens.
+  async function syncParent(req, parentId) {
+    if (!parentId) return;
+    const parent = await getTask(db, parentId);
+    if (!parent || parent.archivedAt) return;
+    const { total, open } = await openSubtasks(parentId);
+    if (!total) return;
+    const status = !open && parent.status !== 'Done' ? 'Done' : open && parent.status === 'Done' ? 'In progress' : null;
+    if (!status) return;
+    await db.prepare('UPDATE tasks SET status=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(status, now(), req.user.id, parent.id);
+    await audit(db, req.user, status === 'Done' ? 'completed (all subtasks done)' : 'reopened (a subtask is open)', 'task', parent.id, parent.title, { status: parent.status }, { status });
+  }
   // The person a task was given to, or someone sharing it with them.
   const doing = (who, task) => Boolean(who.ownerId) && (task.ownerId === who.ownerId || (task.partners || []).some((p) => p.ownerId === who.ownerId));
   // Saves who shares a task: never the person it's given to, each person once.
@@ -314,13 +347,24 @@ export async function createApp(db, config) {
     const pre = await access(req);
     if (pre.admin && config.superAdminTasks === false) fail(403, viewOnly);
     if (!pre.admin && !pre.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks. Ask your HR admin to link it.');
-    const task = taskSchema.parse(req.body);
+    const { parentId, ...task } = createTaskSchema.parse(req.body);
     const id = randomUUID();
     await transaction(db, async () => {
       const who = await access(req);
       if (!who.admin && !who.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks.');
-      const project = await projectFor(who, task.workstream, { create: who.admin });
-      const manager = who.admin || Boolean(project && who.leads.has(project.id));
+      let project;
+      if (parentId) {
+        await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(parentId);
+        const parent = await getTask(db, parentId);
+        if (!parent || parent.archivedAt) fail(404, 'The main task is no longer available.');
+        if (parent.parentId) fail(400, 'A subtask can’t have subtasks of its own.');
+        if (!manages(who, parent) && !doing(who, parent) && parent.assignedById !== who.userId) fail(403, 'Only the people doing this task, whoever gave it, its project’s owners and Admins can add subtasks.');
+        if (parent.status === 'Done') fail(409, 'This task is done. Reopen it to add subtasks.');
+        // A subtask stays in its main task's project.
+        project = parent.projectId ? { id: parent.projectId, name: parent.workstream } : null;
+        await checkSubtaskDue(parentId, task.due);
+      } else project = await projectFor(who, task.workstream, { create: who.staff });
+      const manager = who.staff || Boolean(project && who.leads.has(project.id));
       if (!manager && !task.ownerId) fail(400, 'Choose who should do this.');
       // Only HR and the project's leads set a starting status; an ask starts as Not started.
       if (!manager) task.status = 'Not started';
@@ -329,10 +373,11 @@ export async function createApp(db, config) {
       await verifyCatalog(task);
       const at = now();
       const order = (await db.prepare('SELECT coalesce(max(sort_order),0)+1 AS next FROM tasks').get()).next;
-      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId));
+      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance,parent_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId), parentId || null);
       await setPartners(req, id, task.ownerId, task.partners);
-      await audit(db, req.user, 'created', 'task', id, task.title, null, await getTask(db, id));
+      await audit(db, req.user, parentId ? 'created subtask' : 'created', 'task', id, task.title, null, await getTask(db, id));
+      await syncParent(req, parentId);
     });
     res.status(201).json({ task: await getTask(db, id) });
   });
@@ -359,10 +404,16 @@ export async function createApp(db, config) {
       const next = taskSchema.parse(Object.fromEntries(Object.keys(taskSchema.shape).map((key) => [key, patch[key] ?? was[key]])));
       if (next.status === WAITING && before.status !== WAITING && !await db.prepare('SELECT id FROM task_dependencies WHERE task_id=? AND resolved_at IS NULL').get(before.id)) fail(400, 'Add who this task is waiting on, and it becomes “Dependent on others” by itself.');
       // Moving a task to another project: leads may only move it into projects they also lead.
-      const project = await projectFor(who, next.workstream, { create: who.admin });
-      if (manager && !who.admin && (project?.id || '') !== before.projectId && !(project && who.leads.has(project.id))) fail(403, 'You can only move tasks into projects you lead.');
+      // A subtask stays in its main task's project.
+      const project = before.parentId ? (before.projectId ? { id: before.projectId, name: before.workstream } : null) : await projectFor(who, next.workstream, { create: who.staff });
+      if (manager && !who.staff && (project?.id || '') !== before.projectId && !(project && who.leads.has(project.id))) fail(403, 'You can only move tasks into projects you lead.');
       next.workstream = project?.name || '';
       await verifyCatalog(next);
+      if (next.due !== before.due) { await checkSubtaskDue(before.parentId, next.due); await checkParentDue(before.id, next.due); }
+      if (next.status === 'Done' && before.status !== 'Done') {
+        const subs = await openSubtasks(before.id);
+        if (subs.open) fail(409, `Finish its subtasks first: ${subs.open} of ${subs.total} still open. The task is marked done by itself when the last one is.`);
+      }
       // Giving the task to someone new sends it to them to accept; the person who did that is now the asker.
       const reassigned = next.ownerId !== before.ownerId;
       const repartnered = [...new Set(next.partners || was.partners)].sort().join() !== [...was.partners].sort().join();
@@ -379,6 +430,7 @@ export async function createApp(db, config) {
       if (patch.partners !== undefined || reassigned) await setPartners(req, before.id, next.ownerId, next.partners);
       if (next.status === WAITING && before.status !== WAITING) await db.prepare('UPDATE tasks SET status_before_wait=? WHERE id=?').run(before.status, before.id);
       await audit(db, req.user, reassigned && next.ownerId ? 'assigned' : 'updated', 'task', before.id, next.title, before, await getTask(db, before.id));
+      if (next.status !== before.status) await syncParent(req, before.parentId);
     });
     res.json({ task: await getTask(db, req.params.id) });
   });
@@ -404,6 +456,8 @@ export async function createApp(db, config) {
       const task = await receiverTask(req, req.params.id, version);
       if (task.acceptance === 'accepted') fail(409, 'You’ve already accepted this task.');
       validateDates({ assigned: task.assigned, due });
+      await checkSubtaskDue(task.parentId, due);
+      await checkParentDue(task.id, due);
       await db.prepare(`UPDATE tasks SET acceptance='accepted',due=?,due_time=?,decline_reason='',responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(due, dueTime, now(), now(), req.user.id, task.id);
       await audit(db, req.user, 'accepted', 'task', task.id, task.title, task, await getTask(db, task.id));
     });
@@ -460,6 +514,8 @@ export async function createApp(db, config) {
       if (task.status === 'Done') fail(409, 'This task is done.');
       if (due === task.due && dueTime === task.dueTime) fail(400, 'Choose a different date or time.');
       validateDates({ assigned: task.assigned, due });
+      await checkSubtaskDue(task.parentId, due);
+      await checkParentDue(task.id, due);
       await db.prepare('UPDATE tasks SET due=?,due_time=?,due_changes=due_changes+1,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(due, dueTime, now(), req.user.id, task.id);
       await recordDueChange(req, task, due, dueTime, reason);
       await audit(db, req.user, 'changed due date', 'task', task.id, task.title, { due: task.due, dueTime: task.dueTime }, { due, dueTime, reason });
@@ -474,7 +530,10 @@ export async function createApp(db, config) {
       if (!task) fail(404, 'Task not found.');
       if (task.version !== version) fail(409, 'Someone updated this task. Review the latest version before deleting it.');
       await audit(db, req.user, 'deleted', 'task', task.id, task.title, task);
+      // Its subtasks go with it; each is logged too.
+      for (const sub of (await allTasks(db)).filter((item) => item.parentId === task.id)) await audit(db, req.user, 'deleted (with its main task)', 'task', sub.id, sub.title, sub);
       await db.prepare('DELETE FROM tasks WHERE id=?').run(task.id);
+      await syncParent(req, task.parentId);
     });
     res.status(204).end();
   });
@@ -570,7 +629,7 @@ export async function createApp(db, config) {
   app.delete('/api/projects/:id/leads/:ownerId', async (req, res) => {
     await transaction(db, async () => {
       const who = await access(req);
-      if (!who.admin && req.params.ownerId !== who.ownerId) fail(403, 'Only Super Admins can remove another owner.');
+      if (!who.staff && req.params.ownerId !== who.ownerId) fail(403, 'Only Admins and Super Admins can remove another owner.');
       const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
       if (!project) fail(404, 'Project not found.');
       if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, req.params.ownerId)) fail(404, 'This person isn’t an owner of this project.');
@@ -587,7 +646,7 @@ export async function createApp(db, config) {
     if (fromOwnerId === toOwnerId) fail(400, 'Choose someone else to take over.');
     await transaction(db, async () => {
       const who = await access(req);
-      if (!who.admin && fromOwnerId !== who.ownerId) fail(403, 'Only the owner or a Super Admin can transfer ownership.');
+      if (!who.staff && fromOwnerId !== who.ownerId) fail(403, 'Only the owner, an Admin or a Super Admin can transfer ownership.');
       const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
       if (!project) fail(404, 'Project not found.');
       if (!await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, fromOwnerId)) fail(404, 'This person isn’t an owner of this project.');
@@ -616,9 +675,14 @@ export async function createApp(db, config) {
       if (!manages(who, before) && !withdrawing) fail(403, 'Only HR admins and this project’s leads can archive or restore its tasks.');
       if (before.version !== version) fail(409, 'Someone updated this task. Review the latest version and try again.');
       if (Boolean(before.archivedAt) === archive) fail(409, archive ? 'This task is already archived.' : 'This task is not archived.');
+      if (!archive && before.parentId && (await getTask(db, before.parentId))?.archivedAt) fail(409, 'Its main task is archived. Restore the main task first.');
       const at = now();
       await db.prepare('UPDATE tasks SET archived_at=?,archived_by=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(archive ? at : null, archive ? req.user.id : null, at, req.user.id, before.id);
+      // A main task's subtasks are archived with it, and come back with it.
+      if (archive) await db.prepare('UPDATE tasks SET archived_at=?,archived_by=?,updated_at=?,updated_by=?,version=version+1 WHERE parent_id=? AND archived_at IS NULL').run(at, req.user.id, at, req.user.id, before.id);
+      else await db.prepare('UPDATE tasks SET archived_at=NULL,archived_by=NULL,updated_at=?,updated_by=?,version=version+1 WHERE parent_id=? AND archived_at=?').run(at, req.user.id, before.id, before.archivedAt);
       await audit(db, req.user, archive ? 'archived' : 'restored', 'task', before.id, before.title, before, await getTask(db, before.id));
+      await syncParent(req, before.parentId);
     });
     res.json({ task: await getTask(db, req.params.id) });
   });
@@ -674,7 +738,7 @@ export async function createApp(db, config) {
   }
 
   // Lead roles (Owner, Manager, Technical Lead, ...): Super Admins add more, so no new code is needed for a new title.
-  app.post('/api/lead-roles', requireAdmin, async (req, res) => {
+  app.post('/api/lead-roles', requireStaff, async (req, res) => {
     const { name } = catalogSchema.parse(req.body);
     if (await db.prepare('SELECT id FROM lead_roles WHERE lower(name)=lower(?)').get(name)) fail(409, 'This role already exists.');
     const item = { id: randomUUID(), name };
@@ -749,7 +813,7 @@ export async function createApp(db, config) {
       };
     }) });
   });
-  app.get('/api/users', requireAdmin, async (req, res) => res.json({ users: (await db.prepare('SELECT * FROM users ORDER BY created_at,id').all()).map(publicUser) }));
+  app.get('/api/users', requireStaff, async (req, res) => res.json({ users: (await db.prepare('SELECT * FROM users ORDER BY created_at,id').all()).map(publicUser) }));
   app.post('/api/users', requireAdmin, async (req, res) => {
     const { password, ...fields } = createUserSchema.parse(req.body);
     if (await db.prepare('SELECT id FROM users WHERE lower(email)=lower(?)').get(fields.email)) fail(409, 'An account with this email already exists.');
@@ -766,12 +830,17 @@ export async function createApp(db, config) {
     });
     res.status(201).json({ user: publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(id)) });
   });
-  app.patch('/api/users/:id', requireAdmin, async (req, res) => {
-    const patch = patchUserSchema.parse(req.body);
+  app.patch('/api/users/:id', requireStaff, async (req, res) => {
+    // Admins change only someone's access, and never to or from Super Admin.
+    const byAdmin = req.user.role === 'coordinator';
+    if (byAdmin && Object.keys(req.body || {}).some((key) => key !== 'role')) fail(403, 'Only Super Admins can disable accounts or change linked people. Admins change access only.');
+    const patch = byAdmin ? adminRoleSchema.parse(req.body) : patchUserSchema.parse(req.body);
     await transaction(db, async () => {
       if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734804)').get();
       const user = await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
       if (!user) fail(404, 'User not found.');
+      if (byAdmin && user.id === req.user.id) fail(400, 'Ask a Super Admin to change your own access.');
+      if (byAdmin && (user.role === 'admin' || patch.role === 'admin')) fail(403, 'Only Super Admins can give or take away Super Admin access.');
       const role = patch.role ?? user.role;
       const active = patch.active === undefined ? user.active : Number(patch.active);
       if (user.id === req.user.id && (!active || role !== 'admin')) fail(400, 'You cannot remove your own Super Admin access.');
@@ -858,7 +927,7 @@ export async function createApp(db, config) {
   app.get('/api/audit', async (req, res) => {
     const before = req.query.before ? z.coerce.number().int().positive().max(2147483647).parse(req.query.before) : 2147483647;
     let rows;
-    if (req.user.role === 'admin') rows = await db.prepare('SELECT * FROM audit_log WHERE id<? ORDER BY id DESC LIMIT 51').all(before);
+    if (['admin', 'coordinator'].includes(req.user.role)) rows = await db.prepare('SELECT * FROM audit_log WHERE id<? ORDER BY id DESC LIMIT 51').all(before);
     else if (req.user.role === 'display') rows = await db.prepare("SELECT * FROM audit_log WHERE id<? AND entity_type IN ('task','project') ORDER BY id DESC LIMIT 51").all(before);
     else {
       const me = req.user.owner_id || null;
@@ -872,7 +941,7 @@ export async function createApp(db, config) {
     res.json({ entries: rows.slice(0, 50).map((row) => ({ id: row.id, actor: row.actor_name, action: row.action, entityType: row.entity_type, entityName: row.entity_name, before: row.before_json ? JSON.parse(row.before_json) : null, after: row.after_json ? JSON.parse(row.after_json) : null, createdAt: row.created_at })), hasMore: rows.length > 50 });
   });
 
-  for (const format of ['csv', 'pdf']) app.get(`/api/reports/${format}`, requireAdmin, async (req, res) => {
+  for (const format of ['csv', 'pdf']) app.get(`/api/reports/${format}`, requireStaff, async (req, res) => {
     const departmentId = req.query.departmentId;
     if (departmentId && (typeof departmentId !== 'string' || !await db.prepare('SELECT id FROM departments WHERE id=?').get(departmentId))) fail(400, 'Unknown department.');
     const departments = (await catalog()).departments.filter((item) => !departmentId || item.id === departmentId);

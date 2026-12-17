@@ -71,8 +71,8 @@ describe('Super Admins, Admins and members', () => {
     // Adding a project doesn't make the Admin its owner; people choose that themselves.
     const arka = (await coordinator.agent.get('/api/tracker')).body.projects.find((item) => item.name === 'Arka');
     assert.deepEqual(arka.leads, []);
-    // Admins don't manage accounts or delete departments.
-    assert.equal((await coordinator.agent.get('/api/users')).status, 403);
+    // Admins see the accounts (to change access) but don't delete departments.
+    assert.equal((await coordinator.agent.get('/api/users')).status, 200);
     const finance = (await coordinator.agent.get('/api/tracker')).body.departments.find((item) => item.name === 'Finance');
     assert.equal((await coordinator.send('delete', `/api/departments/${finance.id}`)).status, 403);
     // Admins still work like everyone else.

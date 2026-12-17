@@ -33,7 +33,7 @@ test('a half-typed task survives a click outside and a refresh', async ({ page }
   await expect(editor.getByLabel('Notes / next step')).toHaveValue('Half written note');
   await expect(editor.getByRole('status')).toContainText('We kept the task');
   if (shots) await editor.screenshot({ path: `${shots}-restored.png` });
-  await editor.getByRole('button', { name: /^(Save|Add)/ }).click();
+  await editor.getByRole('button', { name: /^(Save|Send)/ }).click();
   await expect(editor).toBeHidden();
 
   // Saved: the next New task starts empty.

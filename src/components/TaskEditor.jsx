@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive } from 'lucide-react';
+import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive, Plus, X, CornerDownRight, ListChecks } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { STATUSES, PRIORITIES, statusClass, statusLabel } from '../../shared/constants.js';
 
@@ -15,11 +15,13 @@ const Assignment = ({ task }) => <><div className="detail-item"><UserRound size=
 // mode: 'full' (HR admin), 'lead' (editing a task in a project you lead), 'ask' (editing an ask you sent),
 // 'new' (anyone else adding a task: an ask, or a full task when it's in a project they lead).
 const askKeys = ['title', 'departmentId', 'workstream', 'priority', 'ownerId', 'due', 'notes', 'partners'];
-export default function TaskEditor({ task, departments, owners, projects = [], ledProjects = [], mode = 'full', me = '', ownerLocked = false, defaultDepartment, onSave, onClose, onReload }) {
-  const blank = () => ({ ...formFrom(task, departments, defaultDepartment), ...(!task && mode === 'lead' && ledProjects.length === 1 ? { workstream: ledProjects[0] } : {}) });
+// parent: adding a subtask under that task. subtasks: the task's existing subtasks; new ones can be typed in below.
+let rowKey = 0;
+export default function TaskEditor({ task, parent = null, subtasks = [], onAddSubtasks, departments, owners, projects = [], ledProjects = [], mode = 'full', me = '', ownerLocked = false, defaultDepartment, onSave, onClose, onReload }) {
+  const blank = () => ({ ...formFrom(task, departments, defaultDepartment), ...(!task && mode === 'lead' && ledProjects.length === 1 ? { workstream: ledProjects[0] } : {}), ...(parent ? { workstream: parent.workstream, departmentId: parent.departmentId, priority: parent.priority, ownerId: mode === 'full' ? '' : me } : {}) });
   // A new task's typing is kept on this device until it's saved or cancelled, so it survives an accidental
   // close or refresh and comes back the next time "New task" opens.
-  const draftKey = task ? '' : `task-draft:${me || 'me'}:${mode}`;
+  const draftKey = task ? '' : `task-draft:${me || 'me'}:${mode}${parent ? `:sub:${parent.id}` : ''}`;
   const [restored, setRestored] = useState(false);
   const [form, setForm] = useState(() => {
     const start = blank();
@@ -37,7 +39,13 @@ export default function TaskEditor({ task, departments, owners, projects = [], l
     } catch { return start; }
   });
   const initial = useRef(task ? form : blank());
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial.current);
+  // New subtasks typed into this form; added under the task once it's saved.
+  const [rows, setRows] = useState([]);
+  const filledRows = rows.filter((row) => row.title.trim());
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial.current) || filledRows.length > 0;
+  const canSplit = !parent && !task?.parentId && form.status !== 'Done' && task?.status !== 'Done' && Boolean(onAddSubtasks);
+  const addRow = () => setRows((list) => [...list, { key: ++rowKey, title: '', ownerId: form.ownerId || me || '', due: '' }]);
+  const setRow = (key, field, value) => setRows((list) => list.map((row) => row.key === key ? { ...row, [field]: value } : row));
   useEffect(() => {
     if (!draftKey) return;
     try { if (dirty) localStorage.setItem(draftKey, JSON.stringify(form)); else localStorage.removeItem(draftKey); } catch { /* drafts are only a convenience */ }
@@ -57,10 +65,23 @@ export default function TaskEditor({ task, departments, owners, projects = [], l
   async function submit(event) {
     event.preventDefault();
     if (form.assigned && form.due && form.due < form.assigned) { setError('Due date cannot be before the start date.'); return; }
+    // Subtasks never finish after their main task.
+    if (parent?.due && form.due && form.due > parent.due) { setError(`A subtask can’t be due after its main task (${formatDate(parent.due)}).`); return; }
+    const lateRow = form.due && filledRows.find((row) => row.due && row.due > form.due);
+    if (lateRow) { setError(`“${lateRow.title.trim()}” is due after the task itself (${formatDate(form.due)}). Subtasks must finish by the task’s due date.`); return; }
+    const lateSub = form.due && subtasks.find((sub) => sub.status !== 'Done' && sub.due && sub.due > form.due);
+    if (lateSub) { setError(`The subtask “${lateSub.title}” is due ${formatDate(lateSub.due)}, after this date. Move it first, or pick a later date.`); return; }
+    if (form.status === 'Done' && task?.status !== 'Done' && subtasks.some((sub) => sub.status !== 'Done')) { setError('Finish its subtasks first. The task is marked done by itself when the last one is.'); return; }
+    if (filledRows.some((row) => !row.ownerId && !managing)) { setError('Choose who does each subtask.'); return; }
     setBusy(true); setError('');
     const body = managing ? { ...form, ...(committedMove ? { dueReason: dueReason.trim() } : {}) }
       : task ? Object.fromEntries(askKeys.map((key) => [key, form[key]])) : { ...form, status: 'Not started', assigned: '' };
-    try { await onSave(task?.id, { ...body, partners: form.partners.filter((id) => id !== form.ownerId), ...(task ? { version } : {}) }); forget(); onClose(); }
+    try {
+      const saved = await onSave(task?.id, { ...body, partners: form.partners.filter((id) => id !== form.ownerId), ...(task ? { version } : {}), ...(parent ? { parentId: parent.id } : {}) });
+      forget();
+      if (filledRows.length && saved) await onAddSubtasks(saved, filledRows);
+      onClose();
+    }
     catch (error) { setError(error.message); if (error.status === 409) setConflict(true); }
     finally { setBusy(false); }
   }
@@ -74,14 +95,15 @@ export default function TaskEditor({ task, departments, owners, projects = [], l
     finally { setBusy(false); }
   }
   const projectChoices = mode === 'lead' ? [...new Set([...(task?.workstream ? [task.workstream] : []), ...ledProjects])] : projects;
-  const title = task ? (managing ? 'Edit task' : 'Edit your ask') : managing ? 'Add a task' : 'Give someone a task';
-  const subtitle = managing ? (task ? 'Keep the details and next step up to date.' : 'Say who it’s for and what happens next.') : 'They’ll accept it with a date they can commit to, or tell you why they can’t.';
+  const title = parent ? 'Add a subtask' : task ? (task.parentId ? 'Edit subtask' : managing ? 'Edit task' : 'Edit your ask') : managing ? 'Add a task' : 'Give someone a task';
+  const subtitle = parent ? `Part of “${parent.title}”${parent.due ? `. It must be done by ${formatDate(parent.due)}, the main task’s due date.` : '.'}` : task?.parentId ? `Part of “${task.parentTitle}”.` : managing ? (task ? 'Keep the details and next step up to date.' : 'Say who it’s for and what happens next.') : 'They’ll accept it with a date they can commit to, or tell you why they can’t.';
   return <Modal wide title={title} subtitle={subtitle} onClose={discard} busy={busy} dirty={dirty}>
     <form className="task-form" onSubmit={submit}>
       {restored && <p className="draft-note full" role="status">We kept the task you hadn’t saved yet.<button type="button" className="link-button" onClick={() => { setForm(blank()); setRestored(false); }}>Start fresh</button></p>}
       <label className="full">Task<input name="title" value={form.title} onChange={change} placeholder="What needs to get done?" maxLength={200} required autoFocus /></label>
       <label>Department<select name="departmentId" aria-label="Department" value={form.departmentId} onChange={change} required>{departments.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-      {mode === 'full'
+      {parent || task?.parentId ? <label>Project<input aria-label="Project" value={(parent || task).workstream || 'No project'} readOnly disabled /><small>A subtask stays in its main task’s project.</small></label>
+        : mode === 'full'
         ? <label>Project<input name="workstream" aria-label="Project" value={form.workstream} onChange={change} list="workstreams" placeholder="No project" maxLength={80} /><datalist id="workstreams">{projects.map((value) => <option value={value} key={value} />)}</datalist></label>
         : <label>Project<select name="workstream" aria-label="Project" value={form.workstream} onChange={change} required={mode === 'lead'}>{mode === 'lead' ? <option value="" disabled>Choose a project you lead</option> : <option value="">No project</option>}{projectChoices.map((value) => <option value={value} key={value}>{value}{ledProjects.includes(value) && mode !== 'lead' ? ' (you lead)' : ''}</option>)}</select></label>}
       {managing && <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select>{task?.status === 'Done' && form.status !== 'Done' && <small>Saving reopens it and moves it back to Active.</small>}</label>}
@@ -89,11 +111,17 @@ export default function TaskEditor({ task, departments, owners, projects = [], l
       <label className="full">{managing ? 'Assigned to' : 'Who should do this?'}<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change} required={!managing} disabled={ownerLocked}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Choose a person</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select>{forOther ? <small>They’ll be asked to accept it and commit to a date. You’ll be recorded as the person who gave it.</small> : form.ownerId && task && form.ownerId === task.ownerId ? <small>{task.assignedBy ? `Given by ${task.assignedBy}` : 'Who gave this wasn’t recorded.'}</small> : null}</label>
       {form.ownerId && <fieldset className="partner-picker full" disabled={ownerLocked}><legend>Working on it together with <span className="muted">(optional)</span></legend><div>{owners.filter((item) => item.id !== form.ownerId).map((item) => { const on = form.partners.includes(item.id); return <label key={item.id} className={`partner-chip ${on ? 'on' : ''}`}><input type="checkbox" checked={on} onChange={() => setForm((previous) => ({ ...previous, partners: on ? previous.partners.filter((id) => id !== item.id) : [...previous.partners, item.id] }))} />{item.id === me ? `${item.name} (me)` : item.name}</label>; })}</div><small>Everyone ticked sees this task on their own dashboard and can update it.</small></fieldset>}
       {managing && <label>Start date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>}
-      <label>{managing ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} onChange={change} /></label>
+      <label>{managing ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} max={parent?.due || undefined} onChange={change} />{parent?.due && <small>By {formatDate(parent.due)} at the latest.</small>}</label>
       {committedMove && <label className="full">Why is the committed date moving?<input name="dueReason" aria-label="Why is the committed date moving?" value={dueReason} onChange={(event) => setDueReason(event.target.value)} required minLength={3} maxLength={500} placeholder="e.g. Client moved the review" /><small>{task.owner} committed to {formatDate(task.due)}. The change is counted and kept in the task’s history.</small></label>}
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder={managing ? 'What’s the latest? What happens next?' : 'Anything they need to know?'} /></label>
+      {(subtasks.length > 0 || canSplit) && <fieldset className="subtask-editor full"><legend><ListChecks size={15} />Subtasks <span className="muted">{subtasks.length ? `${subtasks.filter((sub) => sub.status === 'Done').length} of ${subtasks.length} done. The task is done when all of them are.` : '(optional) Split the work into smaller tasks.'}</span></legend>
+        {subtasks.length > 0 && <ul className="subtask-existing">{subtasks.map((sub) => <li key={sub.id}><CornerDownRight size={13} /><span>{sub.title}</span><small>{sub.owner || 'Unassigned'}{sub.due ? ` · due ${formatDate(sub.due)}` : ''}</small><span className={`status-label ${statusClass(sub.status)}`}>{statusLabel(sub.status)}</span></li>)}</ul>}
+        {canSplit && rows.map((row, index) => <div className="subtask-new" key={row.key}><input aria-label={`Subtask ${index + 1}`} value={row.title} onChange={(event) => setRow(row.key, 'title', event.target.value)} placeholder="Subtask" maxLength={200} autoFocus={index === rows.length - 1} /><select aria-label={`Who does subtask ${index + 1}`} value={row.ownerId} onChange={(event) => setRow(row.key, 'ownerId', event.target.value)}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Who does it?</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select><input type="date" aria-label={`Due date for subtask ${index + 1}`} value={row.due} max={form.due || undefined} onChange={(event) => setRow(row.key, 'due', event.target.value)} /><button type="button" className="icon-button" aria-label={`Remove subtask ${index + 1}`} onClick={() => setRows((list) => list.filter((item) => item.key !== row.key))}><X size={15} /></button></div>)}
+        {canSplit && <button type="button" className="button small" onClick={addRow}><Plus size={14} />Add subtask</button>}
+        {canSplit && form.due && rows.length > 0 && <small className="muted">Each subtask must be due by {formatDate(form.due)}.</small>}
+      </fieldset>}
       {error && <div className="form-error full" role="alert">{error}{conflict && <button className="button small" type="button" disabled={busy} onClick={reload}>Load latest task</button>}</div>}
-      <div className="form-actions full"><span className="muted">{managing ? 'Changes are shared with everyone.' : forOther ? 'They’ll see it under Requests for you.' : 'Changes are shared with everyone.'}</span><button type="button" className="button" onClick={discard} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : !managing && !task && forOther ? 'Send' : 'Save task'}</button></div>
+      <div className="form-actions full"><span className="muted">{managing ? 'Changes are shared with everyone.' : forOther ? 'They’ll see it under Requests for you.' : 'Changes are shared with everyone.'}</span><button type="button" className="button" onClick={discard} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : parent ? (forOther && !managing ? 'Send subtask' : 'Add subtask') : !managing && !task && forOther ? 'Send' : 'Save task'}</button></div>
     </form>
   </Modal>;
 }

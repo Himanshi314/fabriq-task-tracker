@@ -16,10 +16,10 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/desktop-preview.png', fullPage: true });
 
-  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^HR\s/ }).click();
+  await page.getByLabel('Filter by department').selectOption({ label: 'HR' });
   await expect(page.getByRole('button', { name: 'Attendance management', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Parking slots', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: /^All Departments/ }).click();
+  await page.getByLabel('Filter by department').selectOption('');
   await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Onboard the new office vendor');

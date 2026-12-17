@@ -30,7 +30,11 @@ export function readConfig(env = process.env) {
     // Super Admins are people with full control, so they give and take tasks too (SUPER_ADMIN_TASKS=false turns it off).
     superAdminTasks: env.SUPER_ADMIN_TASKS !== 'false',
     // Email for "Forgot password" links: any SMTP mailbox (Google Workspace, Microsoft 365, Zoho, ...).
-    mail: env.SMTP_HOST ? { host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587), user: env.SMTP_USER || '', pass: env.SMTP_PASS || '', from: env.MAIL_FROM || env.SMTP_USER || '' } : null,
+    // Microsoft 365 / Outlook sends through Microsoft Graph with an app registration (MS_TENANT_ID, MS_CLIENT_ID,
+    // MS_CLIENT_SECRET) and MAIL_FROM as the mailbox; it's used when set, otherwise SMTP.
+    mail: env.MS_TENANT_ID && env.MS_CLIENT_ID && env.MS_CLIENT_SECRET && env.MAIL_FROM
+      ? { provider: 'graph', tenantId: env.MS_TENANT_ID, clientId: env.MS_CLIENT_ID, clientSecret: env.MS_CLIENT_SECRET, from: env.MAIL_FROM }
+      : env.SMTP_HOST ? { provider: 'smtp', host: env.SMTP_HOST, port: Number(env.SMTP_PORT || 587), user: env.SMTP_USER || '', pass: env.SMTP_PASS || '', from: env.MAIL_FROM || env.SMTP_USER || '' } : null,
   };
 }
 

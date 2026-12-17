@@ -121,7 +121,7 @@ html[data-company] .department-tab.selected { background: var(--ink); color: #ff
 @media (max-width: 1180px) {
   .overview-row { grid-template-columns: 1fr; }
 }
-@media (max-width: 900px), (max-height: 520px) {
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) {
   .app-shell { display: block; padding: 0; }
   .sidebar { display: none; }
   .shell-main { gap: 0; }
@@ -263,7 +263,7 @@ html[data-company="mtv"] .shared-badge { background: #e3f4f7; color: #086f80; }
 .fabriq-lockup { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 3px; line-height: 1; }
 .fabriq-lockup small { font-size: 9.5px; font-weight: 600; color: #4f6f66; letter-spacing: .01em; white-space: nowrap; }
 .brand.large .fabriq-lockup small { font-size: 12px; }
-@media (max-width: 900px), (max-height: 520px) { .fabriq-lockup small { font-size: 8.5px; } }
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) { .fabriq-lockup small { font-size: 8.5px; } }
 
 /* Hideable sidebar (starts hidden for the Super Admin's shared screen) */
 .sidebar-toggle { flex: none; }
@@ -273,7 +273,7 @@ html[data-company="mtv"] .shared-badge { background: #e3f4f7; color: #086f80; }
 .app-shell.sidebar-hidden .page-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 16px; }
 .app-shell.sidebar-hidden .page-tabs button { border: 0; background: var(--card); color: var(--ink-soft); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
 .app-shell.sidebar-hidden .page-tabs button.active { background: var(--ink); color: #fff; }
-@media (max-width: 900px), (max-height: 520px) { .sidebar-toggle { display: none; } }
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) { .sidebar-toggle { display: none; } }
 
 /* Super Admin: the joint fabrIQ × MTV look */
 html[data-company="joint"] {
@@ -290,11 +290,11 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .sidebar .joint-brand .joint-mtv-name { display: none; }
 .brand.large.joint-brand .fabriq-lockup img { width: 150px; }
 .brand.large.joint-brand .joint-mtv { width: 46px; height: 46px; }
-@media (max-width: 900px), (max-height: 520px) { .joint-brand .fabriq-lockup img { width: 80px; } .joint-brand .joint-mtv-name { display: none; } }
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) { .joint-brand .fabriq-lockup img { width: 80px; } .joint-brand .joint-mtv-name { display: none; } }
 .joint.chose-joint .login-submit { background: linear-gradient(90deg, var(--fabriq), var(--mtv)); border-color: transparent; color: #fff; }
 .super-admin-switch { margin-top: 6px; font-size: 13px; }
 .joint-brand .joint-mtv-name { margin-left: 0; }
-@media (max-width: 900px), (max-height: 520px) { .joint-brand { gap: 7px; } .joint-brand .joint-mtv { width: 28px; height: 28px; flex: none; } }
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) { .joint-brand { gap: 7px; } .joint-brand .joint-mtv { width: 28px; height: 28px; flex: none; } }
 .joint-brand .joint-mtv-name { letter-spacing: -.01em; }
 
 /* Live password checklist */
@@ -369,7 +369,7 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .week-tile { display: none; }
 /* Workspace Overview, tighter (Super Admin and office display on wide screens): one-band header,
    five tiles with a slim weekly chart, progress and statuses side by side, then ageing. */
-@media (min-width: 1100px) {
+@media (min-width: 1000px) {
   .overview-page.compact .company-board { padding: 16px 20px; margin-bottom: 12px; display: grid; grid-template-columns: minmax(200px, .7fr) minmax(0, 2.3fr); gap: 16px; align-items: center; }
   .overview-page.compact .board-top { margin: 0; flex-direction: column; gap: 10px; }
   .overview-page.compact .board-top > div:first-child::before { display: none; }
@@ -424,6 +424,83 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .status-card-top { white-space: normal; min-width: 0; line-height: 1.25; }
 .status-card-top span { min-width: 0; overflow-wrap: anywhere; }
 /* fabrIQ's "An Analog & MEIL JV" stays under the logo in the tighter header. */
-@media (min-width: 1100px) {
+@media (min-width: 1000px) {
   .overview-page.compact .board-logo:not(.mtv) { flex-direction: column; align-items: flex-start; gap: 4px; }
 }
+
+/* Tighter Workspace Overview: three tiles (overdue, due today, date changes) beside the task ageing card. */
+@media (min-width: 1000px) {
+  .overview-page.compact .overview-row { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: stretch; }
+  .overview-page.compact .stat-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .overview-page.compact .overview-row .aging-card { margin: 0; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; }
+  .overview-page.compact .overview-row .aging-head span { display: none; }
+}
+.overview-page.compact .overview-row .aging-card { margin-bottom: 0; }
+@media (max-width: 999px) { .overview-page.compact .stat-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .overview-page.compact .stat-tiles { grid-template-columns: 1fr; } }
+
+/* Admin: My View / Organisation View. */
+.org-switch { display: inline-flex; gap: 2px; padding: 3px; background: var(--card); border: 1px solid var(--border, #e3e6e4); border-radius: 10px; margin: 0 0 12px; }
+.heading-actions .org-switch { margin: 0; }
+.org-switch button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-soft); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.org-switch button.selected { background: var(--brand, #0b2a6f); color: #fff; }
+
+/* A person's name opens their overview. */
+.person-open { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.person-open:hover, .person-open:focus-visible { color: var(--brand, var(--green)); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Subtasks in the task list: indented under their main task. */
+.task-row.subtask-row { margin-left: 26px; border-left: 3px solid var(--brand-line, #d6dde8); }
+.task-row.subtask-row .task-title { font-size: 13.5px; }
+.subtask-mark { vertical-align: -2px; margin-right: 5px; color: var(--ink-soft); }
+.parent-badge, .subtask-count { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.parent-badge { background: #eef1f6; color: #4a5568; }
+.subtask-count { background: #fff4e5; color: #9a5b00; }
+.subtask-count.all-done { background: #e8f5ec; color: #1f7a3d; }
+@media (max-width: 760px) { .task-row.subtask-row { margin-left: 12px; } }
+
+/* Subtasks in the task form. */
+.subtask-editor { border: 1px solid var(--border, #e3e6e4); border-radius: 12px; padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.subtask-editor legend { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; padding: 0 6px; flex-wrap: wrap; }
+.subtask-editor legend .muted { font-weight: 400; font-size: 12.5px; }
+.subtask-existing { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.subtask-existing li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13.5px; }
+.subtask-existing li span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subtask-existing small { color: var(--ink-soft); }
+.subtask-new { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 150px auto; gap: 8px; align-items: center; }
+.subtask-editor > .button { align-self: flex-start; }
+@media (max-width: 640px) { .subtask-new { grid-template-columns: 1fr 1fr; } .subtask-new input:first-child { grid-column: 1 / -1; } .subtask-existing li { grid-template-columns: auto minmax(0, 1fr) auto; } .subtask-existing small { display: none; } }
+
+/* One person's overview. */
+.person-overview { display: flex; flex-direction: column; gap: 16px; }
+.po-top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
+.po-ring { --pct: 0; width: 132px; height: 132px; border-radius: 50%; background: conic-gradient(var(--brand, #0b2a6f) calc(var(--pct) * 1%), var(--brand-tint, #e6ebf4) 0); display: grid; place-content: center; text-align: center; position: relative; }
+.po-ring::before { content: ''; position: absolute; inset: 12px; border-radius: 50%; background: var(--card, #fff); }
+.po-ring strong, .po-ring span { position: relative; }
+.po-ring strong { font-size: 28px; font-weight: 600; line-height: 1; }
+.po-ring span { font-size: 11.5px; color: var(--ink-soft); margin-top: 4px; }
+.po-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.po-stats > div { background: var(--canvas, #f5f6f5); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.po-stats strong { font-size: 22px; font-weight: 600; line-height: 1.1; }
+.po-stats span { font-size: 12px; color: var(--ink-soft); }
+.po-stats small { font-size: 11px; color: var(--ink-soft); }
+.po-stats .warn strong { color: #c2410c; }
+.po-stats .po-ontime { background: var(--brand-tint, #e6ebf4); }
+.po-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.person-overview h3 { margin: 0 0 6px; font-size: 14.5px; }
+.person-overview section .muted { margin: 0 0 8px; font-size: 12.5px; }
+.po-bands { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.po-bands .aging-band { cursor: default; }
+.po-projects { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13.5px; }
+.po-projects li { display: flex; align-items: center; gap: 6px; }
+.po-projects em { font-style: normal; font-size: 11.5px; background: var(--brand-tint, #e6ebf4); color: var(--brand, #0b2a6f); padding: 1px 7px; border-radius: 999px; }
+.po-given { margin-top: 10px !important; }
+.po-latest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.po-latest li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.po-latest li .link-button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-latest small { color: var(--ink-soft); white-space: nowrap; }
+.po-note { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #9a3412; font-size: 13px; }
+@media (max-width: 700px) { .po-top { grid-template-columns: 1fr; justify-items: center; } .po-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; } .po-grid { grid-template-columns: 1fr; } .po-latest li { grid-template-columns: minmax(0, 1fr) auto; } .po-latest small { display: none; } }
+/* People · Projects · Departments fits a small phone. */
+.group-switch { max-width: 100%; flex-wrap: wrap; }
+@media (max-width: 420px) { .group-switch button { padding: 6px 9px; gap: 4px; } .dept-filter, .project-filter { min-width: 0; } }

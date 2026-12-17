@@ -75,7 +75,7 @@ test('lead roles, deleting a login and the directory list', async ({ page, brows
   const editor = other.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Omar handover task');
   await editor.getByLabel('Assigned to').selectOption({ label: 'Omar Other (me)' });
-  await editor.getByRole('button', { name: /^(Save|Add)/ }).click();
+  await editor.getByRole('button', { name: /^(Save|Send)/ }).click();
   await expect(editor).toBeHidden();
   await other.close();
 

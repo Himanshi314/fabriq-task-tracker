@@ -76,7 +76,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   await editor.getByLabel('Task', { exact: true }).fill('Handover first task');
   await editor.getByLabel('Project').selectOption('Handover Project');
   await editor.getByLabel('Assigned to').selectOption({ label: 'Nisha Handover (me)' });
-  await editor.getByRole('button', { name: /^(Save|Add)/ }).click();
+  await editor.getByRole('button', { name: /^(Save|Send)/ }).click();
   await expect(editor).toBeHidden();
   await expect(colleague.getByRole('button', { name: 'Handover first task', exact: true })).toBeVisible();
 

@@ -116,7 +116,7 @@ html[data-company="joint"] .page-panel-head h1::before {
 html[data-company="joint"] .person-card { border-top: 3px solid var(--j-forest); }
 html[data-company="joint"] .person-card:has(.person-avatar.mtv) { border-top-color: var(--j-navy); }
 
-@media (max-width: 900px), (max-height: 520px) {
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) {
   .company-board { padding: 22px 18px; }
   .company-board h1 { font-size: 28px; }
   .board-top { flex-direction: column; margin-bottom: 16px; }

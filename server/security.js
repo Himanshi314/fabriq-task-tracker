@@ -79,6 +79,12 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+// Super Admins and Admins run the workspace together; only Super Admins delete, restrict people and reset passwords.
+export function requireStaff(req, res, next) {
+  if (!['admin', 'coordinator'].includes(req.user.role)) return res.status(403).json({ error: 'Admin access is required.' });
+  next();
+}
+
 // Super Admins and Admins add the company's projects and departments.
 export function requireCatalogEditor(req, res, next) {
   if (!['admin', 'coordinator'].includes(req.user.role)) return res.status(403).json({ error: 'Only Admins and Super Admins can add projects and departments.' });

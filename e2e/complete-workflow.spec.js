@@ -132,7 +132,7 @@ test('empty departments, inherited department selection and catalog removals wor
   await dialog.getByRole('button', { name: 'Add', exact: true }).last().click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation owner', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^Simulation empty team/ }).click();
+  await page.getByLabel('Filter by department').selectOption({ label: 'Simulation empty team' });
   await expect(page.getByRole('heading', { name: 'A fresh start.' })).toBeVisible();
   await page.getByRole('button', { name: 'Add Task', exact: true }).first().click();
   await expect(page.getByRole('dialog').getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('Simulation empty team');
@@ -157,7 +157,7 @@ test('empty departments, inherited department selection and catalog removals wor
   await dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Remove Simulation empty team', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close dialog' }).click();
-  await expect(page.getByRole('button', { name: /^All Departments/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Filter by department')).toHaveValue('');
 });
 
 test('account creation defaults to viewer, validates duplicates, copies credentials and protects self access', async ({ page, context }) => {
@@ -270,7 +270,7 @@ test('CSV and PDF downloads contain the department scope even when UI filters ar
   await addTask(page, { title: 'Browser report included', departmentId: departments.find((d) => d.name === 'HR').id, notes: 'Export "quote", next step\nSecond line' });
   await addTask(page, { title: 'Browser report excluded', departmentId: departments.find((d) => d.name === 'IT').id });
   await refreshed(page);
-  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^HR\s/ }).click();
+  await page.getByLabel('Filter by department').selectOption({ label: 'HR' });
   await page.getByLabel('Search tasks').fill('There are no matching rows');
   await expect(page.getByRole('heading', { name: 'No tasks match these filters.' })).toBeVisible();
   for (const [format, name] of [['csv', 'Excel CSV'], ['pdf', 'Download report']]) {

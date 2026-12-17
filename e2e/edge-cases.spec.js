@@ -55,7 +55,7 @@ test('search, owner/status filters, due-date alerts and empty results work toget
   await expect(title(missing.title)).toBeVisible();
   await expect(title(blocked.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^HR\s/ }).click();
+  await page.getByLabel('Filter by department').selectOption({ label: 'HR' });
   await expect(title(blocked.title)).toBeVisible();
   await expect(title(missing.title)).toHaveCount(0);
   await page.getByLabel('Search tasks').fill('There is no such task in this tracker');
@@ -284,7 +284,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   const first = await addTask(page, { title: 'QA pack the welcome kit', departmentId: department.id, workstream: 'Welcome' });
   const second = await addTask(page, { title: 'QA book the welcome lunch', departmentId: department.id, workstream: 'Welcome' });
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
-  await page.getByRole('navigation', { name: 'Filter by department' }).getByRole('button', { name: /^QA Done folder/ }).click();
+  await page.getByLabel('Filter by department').selectOption({ label: 'QA Done folder' });
   const folders = page.getByRole('group', { name: 'Task folders' });
   const folder = (name, count) => folders.getByRole('button', { name: new RegExp(`^${name}\\s*${count}$`) });
   const summary = page.getByRole('region', { name: 'Progress summary' });

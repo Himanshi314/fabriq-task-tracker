@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 16) throw new Error('This database was created by a newer app version.');
+    if (version > 17) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -253,6 +253,15 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (16);
       `);
     }
+    if (version < 17) {
+      // Subtasks: a task can be split into smaller tasks under it, one level deep. Deleting the main task
+      // deletes its subtasks.
+      await db.exec(`
+        ALTER TABLE tasks ADD COLUMN parent_id TEXT REFERENCES tasks(id) ON DELETE CASCADE;
+        CREATE INDEX tasks_parent ON tasks(parent_id);
+        INSERT INTO schema_migrations (version) VALUES (17);
+      `);
+    }
   });
 }
 
@@ -315,9 +324,9 @@ export function publicUser(user) {
   return { id: user.id, name: user.name, email: user.email, role: user.role, company: user.company || 'fabriq', ownerId: user.owner_id || '', active: Boolean(user.active), mustChangePassword: Boolean(user.must_change_password), phone: user.phone || '', managerEmail: user.manager_email || '', profileDone: user.profile_done === undefined ? true : Boolean(user.profile_done), createdAt: user.created_at };
 }
 
-const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name, pk.name AS parked_by_name
+const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name, pk.name AS parked_by_name, pt.title AS parent_title
   FROM tasks t JOIN departments d ON d.id=t.department_id
-  LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by LEFT JOIN users a ON a.id=t.assigned_by LEFT JOIN users ar ON ar.id=t.archived_by LEFT JOIN users pk ON pk.id=t.parked_by`;
+  LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by LEFT JOIN users a ON a.id=t.assigned_by LEFT JOIN users ar ON ar.id=t.archived_by LEFT JOIN users pk ON pk.id=t.parked_by LEFT JOIN tasks pt ON pt.id=t.parent_id`;
 
 export function mapTask(t) {
   return {
@@ -329,6 +338,7 @@ export function mapTask(t) {
     archivedAt: t.archived_at || '', archivedBy: t.archived_at ? t.archived_by_name || '' : '',
     parkedAt: t.parked_at || '', parkedBy: t.parked_at ? t.parked_by_name || '' : '',
     createdAt: t.created_at, updatedAt: t.updated_at, updatedBy: t.updated_by_name || 'Original tracker',
+    parentId: t.parent_id || '', parentTitle: t.parent_id ? t.parent_title || '' : '',
   };
 }
 const DEPENDENCY_SELECT = `SELECT dp.*, t.title AS task_title, t.owner_id AS task_owner_id, tow.name AS task_owner_name,

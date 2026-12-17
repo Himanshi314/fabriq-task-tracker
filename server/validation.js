@@ -24,6 +24,10 @@ export const taskSchema = z.object({
   // Others who work on the task together with the person it's given to.
   partners: z.array(z.uuid()).max(10).default([]),
 }).strict();
+// A new task may sit under another task as its subtask.
+export const createTaskSchema = taskSchema.extend({ parentId: z.string().trim().max(100).regex(/^[A-Za-z0-9_-]*$/, 'Choose an existing task.').default('') }).strict();
+// An Admin changes only a login's access; everything else about accounts is the Super Admin's.
+export const adminRoleSchema = z.object({ role: z.enum(ROLES) }).strict();
 const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use a valid time.')]);
 export const patchTaskSchema = taskSchema.partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
 // Whoever asked can still change their ask until it's accepted, or anytime on a task they gave themselves.
