@@ -5,12 +5,14 @@ import Modal from './Modal.jsx';
 // Every project, who owns it and who works on it. Admins and Super Admins add the company's projects (and
 // departments); people choose the projects they own, remove themselves as owner, or transfer ownership.
 // Super Admins can remove or transfer any owner.
-export default function Projects({ projects, user, admin, owners = [], canAddProjects = admin, canAddDepartments = false, departments = [], onCreate, onLead, onRemoveLead, onTransfer, onAddDepartment, leadRoles = [], onAddLeadRole, onDeleteLeadRole, onClose, page = false }) {
+export default function Projects({ projects, user, admin, owners = [], canAddProjects = admin, canAddDepartments = false, departments = [], onCreate, onLead, onRemoveLead, onTransfer, onAssign, onChangeRole, onAddDepartment, leadRoles = [], onAddLeadRole, onDeleteLeadRole, onClose, page = false }) {
   const roles = leadRoles.length ? leadRoles : [{ id: 'owner', name: 'Owner' }];
   const [leadAs, setLeadAs] = useState({});
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [transfer, setTransfer] = useState(null);
+  const [assignTo, setAssignTo] = useState({});
+  const [assignRole, setAssignRole] = useState({});
   const linked = Boolean(user.ownerId);
   const mine = (project) => project.leads.some((lead) => lead.ownerId === user.ownerId);
   const sorted = [...projects].sort((a, b) => Number(mine(b)) - Number(mine(a)) || a.name.localeCompare(b.name));
@@ -40,7 +42,7 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
     if (await run('department', () => onAddDepartment(name))) form.reset();
   }
 
-  const subtitle = canAddProjects ? 'Add the company’s projects here. People choose the projects they work on and lead from their profile.' : 'Choose the projects you lead, and your role: Owner, Manager, Technical Lead. Project leads add, edit, assign and archive that project’s tasks.';
+  const subtitle = canAddProjects ? 'Add the company’s projects and assign who leads each one (Owner, Manager, or any role you add below). People can also choose theirs from their profile.' : 'Choose the projects you lead, and your role: Owner, Manager, Technical Lead. Project leads add, edit, assign and archive that project’s tasks.';
   const body = <>
     {!linked && !admin && <p className="project-note">Finish your profile to choose the projects you own.</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
@@ -50,12 +52,17 @@ export default function Projects({ projects, user, admin, owners = [], canAddPro
         <div className="project-copy">
           <strong>{project.name}</strong>
           <span className="muted">{project.taskCount} {project.taskCount === 1 ? 'task' : 'tasks'}{project.members?.length ? ` · ${project.members.length} working on it` : ''}</span>
-          {page && project.members?.length > 0 && <div className="project-members">{project.members.map((member) => <span key={member.ownerId} className="member-chip" title={member.name}>{member.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>)}<span className="muted">{project.members.map((member) => member.name).join(', ')}</span></div>}
-          <div className="project-leads">{project.leads.length ? project.leads.map((lead) => <span key={lead.ownerId} className={`lead-chip ${lead.ownerId === user.ownerId ? 'me' : ''}`}><Crown size={12} />{lead.ownerId === user.ownerId ? 'You' : lead.name}<em className="lead-role">{lead.role || 'Owner'}</em>
+          {page && project.members?.length > 0 && <div className="project-members">{project.members.slice(0, 8).map((member) => <span key={member.ownerId} className="member-chip" title={member.name}>{member.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span>)}{project.members.length > 8 && <span className="member-chip more" title={project.members.slice(8).map((member) => member.name).join(', ')}>+{project.members.length - 8}</span>}<span className="muted member-names" title={project.members.map((member) => member.name).join(', ')}>{project.members.map((member) => member.name).join(', ')}</span></div>}
+          <div className="project-leads">{project.leads.length ? project.leads.map((lead) => <span key={lead.ownerId} className={`lead-chip ${lead.ownerId === user.ownerId ? 'me' : ''}`}><Crown size={12} />{lead.ownerId === user.ownerId ? 'You' : lead.name}{onChangeRole && (admin || lead.ownerId === user.ownerId) ? <select className="lead-role-select" aria-label={`${lead.ownerId === user.ownerId ? 'My' : `${lead.name}’s`} role in ${project.name}`} value={lead.roleId || 'owner'} disabled={Boolean(busy)} onChange={(event) => { const roleId = event.target.value; run(project.id, () => onChangeRole(project, lead, roleId)); }}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select> : <em className="lead-role">{lead.role || 'Owner'}</em>}
             {admin && lead.ownerId !== user.ownerId && <>
               <button aria-label={`Transfer ownership of ${project.name} from ${lead.name}`} title="Transfer Ownership" disabled={Boolean(busy)} onClick={() => setTransfer({ project, from: lead })}><ArrowRightLeft size={12} /></button>
               <button aria-label={`Remove ${lead.name} as owner of ${project.name}`} title="Remove as Owner" disabled={Boolean(busy)} onClick={() => run(project.id, () => onRemoveLead(project, lead))}><X size={12} /></button>
             </>}</span>) : <span className="muted">No owner yet</span>}</div>
+          {admin && onAssign && (() => { const free = owners.filter((person) => !project.leads.some((lead) => lead.ownerId === person.id)); return free.length > 0 && <form className="project-assign" onSubmit={(event) => { event.preventDefault(); const to = assignTo[project.id]; if (!to) return; const person = owners.find((item) => item.id === to); run(project.id, () => onAssign(project, person, assignRole[project.id] || roles[0].id)).then((ok) => ok && setAssignTo({ ...assignTo, [project.id]: '' })); }}>
+            <select className="small" aria-label={`Person to assign to ${project.name}`} value={assignTo[project.id] || ''} onChange={(event) => setAssignTo({ ...assignTo, [project.id]: event.target.value })}><option value="">Assign someone…</option>{free.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}</select>
+            <select className="small" aria-label={`Their role in ${project.name}`} value={assignRole[project.id] || roles[0].id} onChange={(event) => setAssignRole({ ...assignRole, [project.id]: event.target.value })}>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>
+            <button className="button small" disabled={Boolean(busy) || !assignTo[project.id]}><Plus size={14} />Assign</button>
+          </form>; })()}
         </div>
         {linked && (owning
           ? <div className="project-actions">

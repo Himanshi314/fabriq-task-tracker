@@ -496,7 +496,7 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .po-projects em { font-style: normal; font-size: 11.5px; background: var(--brand-tint, #e6ebf4); color: var(--brand, #0b2a6f); padding: 1px 7px; border-radius: 999px; }
 .po-given { margin-top: 10px !important; }
 .po-latest ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.po-latest li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.po-latest li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; padding: 4px 6px; gap: 10px; align-items: center; font-size: 13.5px; }
 .po-latest li .link-button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-latest small { color: var(--ink-soft); white-space: nowrap; }
 .po-note { display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 12px; border-radius: 10px; background: #fdecea; color: #9a3412; font-size: 13px; }
@@ -504,3 +504,47 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 /* People · Projects · Departments fits a small phone. */
 .group-switch { max-width: 100%; flex-wrap: wrap; }
 @media (max-width: 420px) { .group-switch button { padding: 6px 9px; gap: 4px; } .dept-filter, .project-filter { min-width: 0; } }
+/* My View / Organisation View: a tab bar that stays in the same place in both views. */
+.overview-page > .org-switch { display: flex; width: fit-content; gap: 0; padding: 0; margin: 0 0 14px; background: transparent; border: 0; border-bottom: 1px solid var(--border, #e3e6e4); border-radius: 0; }
+.overview-page > .org-switch button { border-radius: 0; padding: 9px 16px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--ink-soft); font-size: 13px; }
+.overview-page > .org-switch button.selected { background: transparent; color: var(--brand, #0b2a6f); border-bottom-color: var(--brand, #0b2a6f); }
+.overview-page > .org-switch button:hover:not(.selected) { color: var(--ink); }
+/* Projects: Admins assign people; leads change roles. */
+.project-assign { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.project-assign select { max-width: 200px; }
+.lead-role-select { margin-left: 4px; border: 0; background: transparent; font: inherit; font-size: 11px; font-style: italic; color: inherit; cursor: pointer; padding: 0 2px; max-width: 140px; }
+.lead-role-select:focus-visible { outline: 2px solid var(--brand, #0b2a6f); border-radius: 4px; }
+/* A person's tasks: every one, scrolling, picked ones first. */
+.po-task-list { max-height: min(46vh, 420px); overflow-y: auto; padding-right: 4px; }
+.po-task-list li.picked { background: color-mix(in srgb, var(--brand, #0b2a6f) 5%, transparent); border-radius: 8px; }
+.pick-badge { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #e6f4ea; color: #1e6b3a; white-space: nowrap; }
+.pick-badge.yesterday { background: #fff3dc; color: #8a5a00; }
+/* Laptops (1000–1399px, e.g. 1366 or 1536 screens at 125–150% scaling): the tighter overview keeps
+   everything readable. Company progress gets its own line, ageing chips sit under the average, and the
+   status cards take the full width so "Awaiting Dependencies" doesn't break mid-word. */
+@media (min-width: 1000px) and (max-width: 1399px) {
+  .overview-page.compact .company-board { grid-template-columns: minmax(180px, .6fr) minmax(0, 2.4fr); }
+  .overview-page.compact .board-half { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .overview-page.compact .board-stats { gap: 14px; flex-wrap: wrap; }
+  .overview-page.compact .board-progress { grid-column: 1 / -1; min-width: 0; }
+  .overview-page.compact .board-progress-track { min-width: 60px; }
+  .overview-page.compact .overview-row .aging-card { grid-template-columns: auto minmax(0, 1fr); row-gap: 10px; }
+  .overview-page.compact .overview-row .aging-bands { grid-column: 1 / -1; }
+  .overview-page.compact .aging-band { flex-direction: row; justify-content: center; gap: 6px; white-space: nowrap; }
+  .overview-page.compact .dashboard { grid-template-columns: minmax(0, 1fr); }
+}
+.status-card-top span { overflow-wrap: normal; word-break: normal; hyphens: auto; }
+.project-assign select { height: 30px; padding: 4px 26px 4px 9px; font-size: 12.5px; border-radius: 8px; flex: 1 1 120px; min-width: 0; }
+.project-assign .button.small { height: 30px; padding: 4px 10px; font-size: 12px; }
+/* Projects page cards: details on top, actions underneath, so the details never squeeze into a thin column. */
+.page-panel .project-item { flex-direction: column; align-items: stretch; justify-content: flex-start; }
+.page-panel .project-copy { flex: 0 1 auto; width: 100%; }
+.page-panel .project-actions, .page-panel .project-actions.lead-as { justify-content: flex-start; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.page-panel .project-actions.lead-as select { flex: 1 1 120px; }
+.project-members .member-names { flex-basis: 100%; margin: 4px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.member-chip.more { background: var(--canvas-strong, #e6eaef); color: var(--ink); }
+/* A visible way into someone's overview. */
+.overview-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border: 1px solid var(--border, #e3e6e4); border-radius: 999px; background: var(--card, #fff); color: var(--brand, #0b2a6f); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; vertical-align: middle; white-space: nowrap; }
+.overview-chip:hover, .overview-chip:focus-visible { background: var(--brand, #0b2a6f); color: #fff; border-color: transparent; }
+.project-members .muted.member-names { margin-left: 0; text-align: left; }
+.project-assign select:first-child { flex: 2 1 150px; }

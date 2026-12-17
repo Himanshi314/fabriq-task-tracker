@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CircleAlert, Crown, FolderKanban, Hourglass, KeyRound, LayoutGrid, List, Mail, Search } from 'lucide-react';
+import { CircleAlert, Crown, FolderKanban, Hourglass, KeyRound, LayoutGrid, List, Mail, Search, Gauge } from 'lucide-react';
 import { api } from '../api.js';
 import { ROLE_LABELS } from '../../shared/constants.js';
 
@@ -15,6 +15,7 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).map((part) => part[
 export default function People({ onManage, onOpen }) {
   // Clicking someone opens their overview (only people with tasks, i.e. linked to a person).
   const nameOf = (person) => onOpen && person.ownerId ? <button className="person-open" onClick={() => onOpen(person.ownerId)} title={`Open ${person.name}’s overview`}>{person.name}</button> : person.name;
+  const overviewOf = (person) => onOpen && person.ownerId ? <button className="overview-chip" onClick={() => onOpen(person.ownerId)} aria-label={`Overview of ${person.name}`} title={`See ${person.name}’s overview`}><Gauge size={12} />Overview</button> : null;
   const [people, setPeople] = useState(null);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
@@ -46,7 +47,7 @@ export default function People({ onManage, onOpen }) {
         <thead><tr><th>#</th><th>Name</th><th>Company</th><th>Access</th><th>Reports to</th><th>Projects</th><th>Tasks</th><th>Overdue</th><th>Avg age</th></tr></thead>
         <tbody>{shown.map((person, index) => { const filled = person.role === 'admin' || person.profileDone; return <tr key={person.id} className={person.active ? '' : 'inactive'}>
           <td className="num">{index + 1}</td>
-          <td><div className="pt-name"><span className={`person-avatar small ${person.company}`}>{initials(person.name)}</span><div><strong>{nameOf(person)}</strong><span>{person.email}</span></div></div></td>
+          <td><div className="pt-name"><span className={`person-avatar small ${person.company}`}>{initials(person.name)}</span><div><strong>{nameOf(person)}{overviewOf(person)}</strong><span>{person.email}</span></div></div></td>
           <td><span className={`company-tag ${person.company}`}>{COMPANY[person.company]}</span></td>
           <td>{ROLE_LABELS[person.role] || person.role}{!person.active && <em> · Disabled</em>}</td>
           <td>{person.manager ? person.manager.name || person.manager.email : <em>—</em>}</td>
@@ -59,7 +60,7 @@ export default function People({ onManage, onOpen }) {
       <div className="people-grid">{shown.map((person) => {
         const percent = person.tasks.total ? Math.round(person.tasks.done / person.tasks.total * 100) : 0;
         return <article key={person.id} className={`person-card ${person.active ? '' : 'inactive'}`}>
-          <header><span className={`person-avatar ${person.company}`}>{initials(person.name)}</span><div><h3>{nameOf(person)}</h3><span className="person-role">{ROLE_LABELS[person.role] || person.role} · {COMPANY[person.company]}{!person.active && ' · Disabled'}</span></div></header>
+          <header><span className={`person-avatar ${person.company}`}>{initials(person.name)}</span><div><h3>{nameOf(person)}{overviewOf(person)}</h3><span className="person-role">{ROLE_LABELS[person.role] || person.role} · {COMPANY[person.company]}{!person.active && ' · Disabled'}</span></div></header>
           <ul className="person-facts">
             <li><Mail size={14} /><span>{person.email}</span></li>
             <li><Crown size={14} /><span>{person.manager ? <>Reports to {person.manager.name || person.manager.email}{!person.manager.joined && <em> (not joined yet)</em>}</> : <em>No manager given</em>}</span></li>

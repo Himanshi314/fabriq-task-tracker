@@ -114,6 +114,6 @@ test('lead roles, deleting a login and the directory list', async ({ page, brows
   await tabs.getByRole('button', { name: 'People Directory' }).click();
   await expect(page.getByRole('table', { name: 'People list' })).not.toContainText('Omar Other');
   await tabs.getByRole('button', { name: 'Dashboard' }).click();
-  await expect(page.locator('.person-group', { hasText: 'Omar handover task' }).locator('h3').first()).toHaveText('Rhea Lead');
+  await expect(page.locator('.person-group', { hasText: 'Omar handover task' }).locator('h3 .person-open').first()).toHaveText('Rhea Lead');
   expect(errors).toEqual([]);
 });

@@ -250,6 +250,9 @@ export async function createApp(db, config) {
     let dueChanges = await allDueChanges(db);
     const today = todayIn(config.timezone);
     let todayPicks = await picksFor(db, today);
+    const [ty, tm, td] = today.split('-').map(Number);
+    const yesterday = new Date(Date.UTC(ty, tm - 1, td - 1)).toISOString().slice(0, 10);
+    let yesterdayPicks = await picksFor(db, yesterday);
     const projects = await allProjects(db);
     // The people who report to the signed-in person, by the manager email on their profile.
     const team = (await db.prepare("SELECT owner_id FROM users WHERE active=1 AND owner_id IS NOT NULL AND manager_email<>'' AND lower(manager_email)=lower(?)").all(req.user.email)).map((row) => row.owner_id);
@@ -271,8 +274,9 @@ export async function createApp(db, config) {
       dependencies = dependencies.filter((item) => mine.has(item.taskId) || (me && item.waitingOnId === me));
       dueChanges = dueChanges.filter((item) => mine.has(item.taskId));
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
+      yesterdayPicks = yesterdayPicks.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: config.superAdminTasks !== false, today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {
@@ -623,6 +627,43 @@ export async function createApp(db, config) {
       const before = await projectPayload(project.id);
       await db.prepare('INSERT INTO project_leads (project_id,owner_id,role_id,created_by,created_at) VALUES (?,?,?,?,?)').run(project.id, who.ownerId, roleId, req.user.id, now());
       await audit(db, req.user, 'became owner', 'project', project.id, project.name, before, await projectPayload(project.id));
+    });
+    res.json({ project: await projectPayload(req.params.id) });
+  });
+  // Admins and Super Admins put anyone on a project as a lead, with a role (Owner, Program Manager, ...).
+  app.post('/api/projects/:id/leads', requireStaff, async (req, res) => {
+    const { ownerId, roleId } = z.object({ ownerId: z.uuid('Choose a person.'), roleId: z.string().max(64).optional() }).strict().parse(req.body);
+    await transaction(db, async () => {
+      const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
+      if (!project) fail(404, 'Project not found.');
+      const person = await db.prepare('SELECT id, name FROM owners WHERE id=?').get(ownerId);
+      if (!person) fail(400, 'Choose an existing person.');
+      const role = roleId || 'owner';
+      const roleRow = await db.prepare('SELECT name FROM lead_roles WHERE id=?').get(role);
+      if (!roleRow) fail(400, 'Choose a lead role.');
+      if (await db.prepare('SELECT 1 FROM project_leads WHERE project_id=? AND owner_id=?').get(project.id, ownerId)) fail(409, `${person.name} already leads this project. Change their role instead.`);
+      const before = await projectPayload(project.id);
+      await db.prepare('INSERT INTO project_leads (project_id,owner_id,role_id,created_by,created_at) VALUES (?,?,?,?,?)').run(project.id, ownerId, role, req.user.id, now());
+      if (!await db.prepare('SELECT 1 FROM project_members WHERE project_id=? AND owner_id=?').get(project.id, ownerId)) await db.prepare('INSERT INTO project_members (project_id,owner_id,created_at) VALUES (?,?,?)').run(project.id, ownerId, now());
+      await audit(db, req.user, `assigned ${person.name} as ${roleRow.name}`, 'project', project.id, project.name, before, await projectPayload(project.id));
+    });
+    res.status(201).json({ project: await projectPayload(req.params.id) });
+  });
+  // A lead changes their own role; Admins and Super Admins change anyone's.
+  app.patch('/api/projects/:id/leads/:ownerId', async (req, res) => {
+    const { roleId } = z.object({ roleId: z.string().min(1, 'Choose a lead role.').max(64) }).strict().parse(req.body);
+    await transaction(db, async () => {
+      const who = await access(req);
+      if (!who.staff && req.params.ownerId !== who.ownerId) fail(403, 'Only Admins and Super Admins can change another lead’s role.');
+      const project = await db.prepare('SELECT * FROM projects WHERE id=? FOR UPDATE').get(req.params.id);
+      if (!project) fail(404, 'Project not found.');
+      const roleRow = await db.prepare('SELECT name FROM lead_roles WHERE id=?').get(roleId);
+      if (!roleRow) fail(400, 'Choose a lead role.');
+      const lead = await db.prepare('SELECT o.name FROM project_leads pl JOIN owners o ON o.id=pl.owner_id WHERE pl.project_id=? AND pl.owner_id=?').get(project.id, req.params.ownerId);
+      if (!lead) fail(404, 'This person doesn’t lead this project.');
+      const before = await projectPayload(project.id);
+      await db.prepare('UPDATE project_leads SET role_id=? WHERE project_id=? AND owner_id=?').run(roleId, project.id, req.params.ownerId);
+      await audit(db, req.user, `made ${lead.name} ${roleRow.name}`, 'project', project.id, project.name, before, await projectPayload(project.id));
     });
     res.json({ project: await projectPayload(req.params.id) });
   });
