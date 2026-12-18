@@ -68,7 +68,7 @@ test('Super Admin sets up, a new colleague signs up and starts working', async (
   await colleague.getByLabel('I work on Handover Project').check();
   await colleague.getByRole('button', { name: /^Save/ }).click();
   await expect(colleague.getByRole('heading', { name: /^Good (morning|afternoon|evening), Nisha\.$/ })).toBeVisible();
-  await expect(colleague.getByRole('region', { name: 'Open Task Ageing' })).toBeVisible();
+  await expect(colleague.getByRole('region', { name: 'Task Ageing' })).toBeVisible();
 
   // 5. Their first task, in their project.
   await colleague.getByRole('button', { name: 'New task' }).first().click();

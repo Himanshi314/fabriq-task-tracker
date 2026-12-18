@@ -98,7 +98,7 @@ test('subtasks, the Admin’s Organisation view and a person’s overview', asyn
   await omar.getByRole('button', { name: 'Open Mira Subtask’s overview' }).click();
   const overview = omar.getByRole('dialog');
   await expect(overview).toContainText('On-time Rate');
-  await expect(overview).toContainText('Open Task Ageing');
+  await expect(overview).toContainText('Task Ageing');
   await expect(overview.getByRole('button', { name: 'Org launch plan', exact: true })).toBeVisible();
   await overview.getByRole('button', { name: 'Close', exact: true }).click();
 
