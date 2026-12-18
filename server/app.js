@@ -7,9 +7,9 @@ import { sendMail } from './mail.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { allTasks, getTask, allDependencies, getDependency, allProjects, leadRoles, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
+import { previousWorkday, allTasks, getTask, allDependencies, getDependency, allProjects, leadRoles, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
 import { authenticate, requireAdmin, requireStaff, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
-import { taskSchema, createTaskSchema, adminRoleSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, bauDoneSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
+import { taskSchema, createTaskSchema, adminRoleSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, bauDoneSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail, displayOrderSchema } from './validation.js';
 import { todayIn, emailMatchesCompany, companyForEmail } from './config.js';
 import { COMPANY_NAMES, WAITING } from '../shared/constants.js';
 import { createCsv, createPdf } from './reports.js';
@@ -176,9 +176,9 @@ export async function createApp(db, config) {
   });
 
   app.use('/api', requirePasswordChanged);
-  // The office display only looks: it reads the board and changes nothing.
+  // The office display only looks: it reads the board and changes nothing, except the order people present in.
   app.use('/api', (req, res, next) => {
-    if (req.user.role !== 'display' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req.user.role !== 'display' || ['GET', 'HEAD', 'OPTIONS'].includes(req.method) || (req.method === 'PUT' && req.path === '/owners/display-order')) return next();
     res.status(403).json({ error: 'The office display is view-only.' });
   });
   async function profileView(userId) {
@@ -242,7 +242,7 @@ export async function createApp(db, config) {
     res.status(403).json({ error: 'Finish your profile to continue.', code: 'PROFILE_REQUIRED' });
   });
   const catalog = async () => ({ departments: await db.prepare('SELECT * FROM departments ORDER BY sort_order').all(), // Each person's company comes from their login, so the Super Admin can show fabrIQ and MTV side by side.
-    owners: (await db.prepare("SELECT o.*, (SELECT u.company FROM users u WHERE u.owner_id=o.id AND u.active=1 ORDER BY u.created_at LIMIT 1) AS company FROM owners o ORDER BY lower(o.name)").all()).map(({ company, ...owner }) => ({ ...owner, company: company || '' })) });
+    owners: (await db.prepare("SELECT o.*, (SELECT u.company FROM users u WHERE u.owner_id=o.id AND u.active=1 ORDER BY u.created_at LIMIT 1) AS company FROM owners o ORDER BY lower(o.name)").all()).map(({ company, display_order: displayOrder, ...owner }) => ({ ...owner, company: company || '', displayOrder: displayOrder ?? null })) });
   const notificationsFor = async (userId) => {
     const items = (await db.prepare('SELECT n.*, t.title AS task_title FROM notifications n LEFT JOIN tasks t ON t.id=n.task_id WHERE n.user_id=? ORDER BY n.created_at DESC LIMIT 40').all(userId))
       .map((n) => ({ id: n.id, taskId: n.task_id || '', kind: n.kind, message: n.message, reason: n.reason, createdAt: n.created_at, read: Boolean(n.read_at) }));
@@ -263,7 +263,8 @@ export async function createApp(db, config) {
     const today = todayIn(config.timezone);
     let todayPicks = await picksFor(db, today);
     const [ty, tm, td] = today.split('-').map(Number);
-    const yesterday = new Date(Date.UTC(ty, tm - 1, td - 1)).toISOString().slice(0, 10);
+    // "Yesterday" is the last working day: on a Monday, that's Friday.
+    const yesterday = previousWorkday(today);
     let yesterdayPicks = await picksFor(db, yesterday);
     let bauLog = await bauLogSince(new Date(Date.UTC(ty, tm - 1, td - 42)).toISOString().slice(0, 10));
     const projects = await allProjects(db);
@@ -423,8 +424,8 @@ export async function createApp(db, config) {
       } else project = await projectFor(who, task.workstream, { create: who.staff });
       const manager = who.staff || Boolean(project && who.leads.has(project.id));
       if (!manager && !task.ownerId) fail(400, 'Choose who should do this.');
-      // Only HR and the project's leads set a starting status; an ask starts as Not started.
-      if (!manager) task.status = 'Not started';
+      // Whoever adds the task chooses its starting status; a request still to be accepted can't start as done.
+      if (!manager && task.status === 'Done' && task.ownerId && task.ownerId !== req.user.owner_id) fail(400, 'They haven’t accepted this task yet, so it can’t start as Completed.');
       if (task.status === WAITING) fail(400, 'Add the task first, then say who it’s waiting on. It becomes “Dependent on others” by itself.');
       task.workstream = project?.name || '';
       await verifyCatalog(task);
@@ -519,18 +520,22 @@ export async function createApp(db, config) {
   const setPartner = (taskId, ownerId, fields) => db.prepare(`UPDATE task_partners SET ${Object.keys(fields).map((key) => `${key}=?`).join(',')} WHERE task_id=? AND owner_id=?`).run(...Object.values(fields), taskId, ownerId);
   const touch = (req, taskId) => db.prepare('UPDATE tasks SET updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(now(), req.user.id, taskId);
   app.post('/api/tasks/:id/accept', async (req, res) => {
-    const { due, dueTime, version } = acceptSchema.parse(req.body);
+    const { start, due, dueTime, version } = acceptSchema.parse(req.body);
     await transaction(db, async () => {
       await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
       const { who, task, part } = await receiverTask(req, req.params.id, version);
       if (part.acceptance === 'accepted') fail(409, 'You’ve already accepted this task.');
       // BAU has no end date: it just comes back every day.
       if (!due && !task.repeat) fail(400, 'Choose the date you’ll finish by.');
-      validateDates({ assigned: task.assigned, due });
+      // Every accepted task has a start date: the one chosen, else the one it was given, else today
+      // (or the due date, if that has already passed).
+      const today = todayIn(config.timezone);
+      const assigned = part.owner ? start || task.assigned || (due && due < today ? due : today) : task.assigned;
+      validateDates({ assigned, due });
       await checkSubtaskDue(task.parentId, due);
       if (part.owner) {
         await checkParentDue(task.id, due);
-        await db.prepare(`UPDATE tasks SET acceptance='accepted',due=?,due_time=?,decline_reason='',responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(due, dueTime, now(), now(), req.user.id, task.id);
+        await db.prepare(`UPDATE tasks SET acceptance='accepted',assigned=?,due=?,due_time=?,decline_reason='',responded_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?`).run(assigned, due, dueTime, now(), now(), req.user.id, task.id);
       } else {
         await setPartner(task.id, who.ownerId, { acceptance: 'accepted', due, due_time: dueTime, decline_reason: '', responded_at: now() });
         await touch(req, task.id);
@@ -934,6 +939,20 @@ export async function createApp(db, config) {
   }
 
   // Lead roles (Owner, Manager, Technical Lead, ...): Super Admins add more, so no new code is needed for a new title.
+  // The order people present in on the office display, set from the display itself (or by the Super Admin).
+  // People left out go after, by name. Every other view lists people alphabetically.
+  app.put('/api/owners/display-order', async (req, res) => {
+    if (!['admin', 'display'].includes(req.user.role)) fail(403, 'Only the office display can change the presenting order.');
+    const { ids } = displayOrderSchema.parse(req.body);
+    const known = new Set((await db.prepare('SELECT id FROM owners').all()).map((row) => row.id));
+    if (ids.some((id) => !known.has(id)) || new Set(ids).size !== ids.length) fail(400, 'Choose existing people, each once.');
+    await transaction(db, async () => {
+      await db.prepare('UPDATE owners SET display_order=NULL').run();
+      for (const [index, id] of ids.entries()) await db.prepare('UPDATE owners SET display_order=? WHERE id=?').run(index, id);
+      await audit(db, req.user, 'set the display order', 'people', 'display-order', 'Office display order', null, { ids });
+    });
+    res.json({ owners: (await catalog()).owners });
+  });
   app.post('/api/lead-roles', requireStaff, async (req, res) => {
     const { name } = catalogSchema.parse(req.body);
     if (await db.prepare('SELECT id FROM lead_roles WHERE lower(name)=lower(?)').get(name)) fail(409, 'This role already exists.');

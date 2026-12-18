@@ -90,4 +90,34 @@ describe('BAU tasks', () => {
     await admin.send('post', '/api/tasks', task({ title: 'Daily report', ownerId: people.Ravi.id, repeat: 'weekdays', due: '2020-01-01' }));
     assert.equal(total((await admin.tracker()).companyStats), before);
   });
+
+  test('accepting always leaves a start date, the one chosen or today', async () => {
+    const today = (await admin.tracker()).today;
+    const one = (await admin.send('post', '/api/tasks', task({ title: 'Start chosen', ownerId: people.Ravi.id }))).body.task;
+    const chosen = await ravi.send('post', `/api/tasks/${one.id}/accept`, { start: today, due: '2030-01-10', version: one.version });
+    assert.equal(chosen.status, 200, JSON.stringify(chosen.body));
+    assert.equal(chosen.body.task.assigned, today);
+    const two = (await admin.send('post', '/api/tasks', task({ title: 'Start left out', ownerId: people.Ravi.id }))).body.task;
+    const filled = await ravi.send('post', `/api/tasks/${two.id}/accept`, { due: '2030-01-10', version: two.version });
+    assert.equal(filled.body.task.assigned, today);
+    const three = (await admin.send('post', '/api/tasks', task({ title: 'Start after due', ownerId: people.Ravi.id }))).body.task;
+    assert.equal((await ravi.send('post', `/api/tasks/${three.id}/accept`, { start: '2030-02-01', due: '2030-01-10', version: three.version })).status, 400);
+  });
+
+  test('the display (or Super Admin) sets the presenting order', async () => {
+    const ids = [people.Meera.id, people.Ravi.id];
+    assert.equal((await ravi.send('put', '/api/owners/display-order', { ids })).status, 403);
+    assert.equal((await admin.send('put', '/api/owners/display-order', { ids: ['nobody'] })).status, 400);
+    const saved = await admin.send('put', '/api/owners/display-order', { ids });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const order = Object.fromEntries((await ravi.tracker()).owners.map((item) => [item.name, item.displayOrder]));
+    assert.equal(order.Meera, 0);
+    assert.equal(order.Ravi, 1);
+    // The office display sets it from the screen; it still can't change anything else.
+    await admin.send('post', '/api/users', { name: 'Office Screen', email: 'screen@example.com', role: 'display', password: 'Office screen 2026!' });
+    const screen = await signIn('screen@example.com', 'Office screen 2026!');
+    assert.equal((await screen.send('put', '/api/owners/display-order', { ids: [people.Ravi.id, people.Meera.id] })).status, 200);
+    assert.equal((await screen.tracker()).owners.find((item) => item.name === 'Ravi').displayOrder, 0);
+    assert.equal((await screen.send('post', '/api/tasks', task({ title: 'From the screen' }))).status, 403);
+  });
 });

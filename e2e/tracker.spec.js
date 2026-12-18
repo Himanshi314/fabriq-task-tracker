@@ -23,7 +23,6 @@ test('admin and viewer workflow works across browsers, mobile and downloads', as
   await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Onboard the new office vendor');
-  await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'HR' });
   await editor.getByLabel('Project', { exact: true }).fill('Vendor onboarding');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Shashi' });
   await editor.getByLabel('Start date').fill('2026-09-30');

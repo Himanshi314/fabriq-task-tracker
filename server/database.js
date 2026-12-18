@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 19) throw new Error('This database was created by a newer app version.');
+    if (version > 20) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -294,6 +294,13 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (19);
       `);
     }
+    if (version < 20) {
+      // The order people are shown in on the office display, set by the Super Admin (blank = by name).
+      await db.exec(`
+        ALTER TABLE owners ADD COLUMN display_order INTEGER;
+        INSERT INTO schema_migrations (version) VALUES (20);
+      `);
+    }
   });
 }
 
@@ -347,6 +354,21 @@ async function createSchema(db, seedTasks, seedOwner) {
   }
 }
 
+const isoDay = (date) => date.toISOString().slice(0, 10);
+export function previousWorkday(day) {
+  const date = new Date(`${day}T00:00:00Z`);
+  do date.setUTCDate(date.getUTCDate() - 1); while ([0, 6].includes(date.getUTCDay()));
+  return isoDay(date);
+}
+function workdayRun(list) {
+  const days = new Set(String(list || '').split(',').filter(Boolean).filter((day) => ![0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay())));
+  if (!days.size) return 0;
+  let day = [...days].sort().at(-1);
+  let run = 0;
+  while (days.has(day)) { run++; day = previousWorkday(day); }
+  return run;
+}
+
 export async function audit(db, user, action, type, id, name, before = null, after = null) {
   await db.prepare(`INSERT INTO audit_log (actor_id,actor_name,action,entity_type,entity_id,entity_name,before_json,after_json,created_at)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(user?.id || null, user?.name || 'System', action, type, id, name, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null, now());
@@ -357,7 +379,7 @@ export function publicUser(user) {
 }
 
 const TASK_SELECT = `SELECT t.*, d.name AS department_name, o.name AS owner_name, u.name AS updated_by_name, a.name AS assigned_by_name, ar.name AS archived_by_name, pk.name AS parked_by_name, pt.title AS parent_title,
-    (SELECT COUNT(DISTINCT dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS pick_days, (SELECT MAX(dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS last_picked
+    (SELECT COUNT(DISTINCT dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS pick_days, (SELECT MAX(dp.day) FROM daily_picks dp WHERE dp.task_id=t.id) AS last_picked, (SELECT string_agg(DISTINCT dp.day, ',') FROM daily_picks dp WHERE dp.task_id=t.id) AS pick_dates
   FROM tasks t JOIN departments d ON d.id=t.department_id
   LEFT JOIN owners o ON o.id=t.owner_id LEFT JOIN users u ON u.id=t.updated_by LEFT JOIN users a ON a.id=t.assigned_by LEFT JOIN users ar ON ar.id=t.archived_by LEFT JOIN users pk ON pk.id=t.parked_by LEFT JOIN tasks pt ON pt.id=t.parent_id`;
 
@@ -374,6 +396,8 @@ export function mapTask(t) {
     parentId: t.parent_id || '', parentTitle: t.parent_id ? t.parent_title || '' : '',
     // How many different days it was picked for "my day": picked again and again but not done means it keeps slipping.
     pickDays: Number(t.pick_days || 0), lastPicked: t.last_picked || '',
+    // Working days in a row it was picked, up to its latest pick (weekends skipped, so Friday then Monday is two in a row).
+    pickRun: workdayRun(t.pick_dates),
     repeat: t.repeat || '',
   };
 }

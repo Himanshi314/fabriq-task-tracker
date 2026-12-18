@@ -34,7 +34,7 @@ const time = z.union([z.literal(''), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$
 export const patchTaskSchema = taskSchema.partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
 // Whoever asked can still change their ask until it's accepted, or anytime on a task they gave themselves.
 export const requesterPatchSchema = taskSchema.pick({ title: true, departmentId: true, workstream: true, priority: true, ownerId: true, due: true, notes: true, partners: true, repeat: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
-export const acceptSchema = z.object({ due: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date you’ll finish by.')]), dueTime: time.default(''), version: versionSchema }).strict();
+export const acceptSchema = z.object({ start: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date you’ll start on.')]).default(''), due: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the date you’ll finish by.')]), dueTime: time.default(''), version: versionSchema }).strict();
 export const todayPickSchema = z.object({ picked: z.boolean() }).strict();
 export const bauDoneSchema = z.object({ done: z.boolean() }).strict();
 export const declineSchema = z.object({ reason: z.string().trim().min(3, 'Say why you can’t take this on.').max(500), version: versionSchema }).strict();
@@ -82,3 +82,5 @@ export function fail(status, message) {
   error.status = status;
   throw error;
 }
+
+export const displayOrderSchema = z.object({ ids: z.array(z.string().min(1).max(64)).max(500) }).strict();

@@ -212,6 +212,8 @@ test('an existing version 1 database upgrades with its accounts intact', async (
       DELETE FROM schema_migrations WHERE version=16;
       DELETE FROM schema_migrations WHERE version=18;
       DELETE FROM schema_migrations WHERE version=19;
+      DELETE FROM schema_migrations WHERE version=20;
+      ALTER TABLE owners DROP COLUMN display_order;
       DROP TABLE bau_log;
       ALTER TABLE tasks DROP COLUMN repeat;
       DROP TABLE notifications;
@@ -273,7 +275,7 @@ test('an existing version 1 database upgrades with its accounts intact', async (
     await bootstrapAdmin(local, { name: 'HR Admin', email: 'hr@example.com', password: adminPassword });
     await local.close();
     local = await openDatabase(dbConfig);
-    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }]);
+    assert.deepEqual(await local.prepare('SELECT version FROM schema_migrations ORDER BY version').all(), [{ version: 1 }, { version: 2 }, { version: 3 }, { version: 4 }, { version: 5 }, { version: 6 }, { version: 7 }, { version: 8 }, { version: 9 }, { version: 10 }, { version: 11 }, { version: 12 }, { version: 13 }, { version: 14 }, { version: 15 }, { version: 16 }, { version: 17 }, { version: 18 }, { version: 19 }, { version: 20 }]);
     const user = await local.prepare("SELECT * FROM users WHERE email='hr@example.com'").get();
     assert.equal(user.role, 'admin');
     assert.equal(user.owner_id, null);

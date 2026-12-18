@@ -75,9 +75,11 @@ describe('project leads', () => {
     websiteTask = edited.body.task;
     // Outside their projects a lead is like anyone else: they can ask someone, but not set status or leave it unassigned.
     assert.equal((await asha.send('post', '/api/tasks', newTask({ title: 'Elsewhere', workstream: 'Payroll' }))).status, 400);
-    const ask = await asha.send('post', '/api/tasks', newTask({ title: 'Payroll ask', workstream: 'Payroll', status: 'Done', ownerId: people.Ravi.id }));
+    // A request keeps the status it's added with, but can't start as Completed before it's accepted.
+    assert.equal((await asha.send('post', '/api/tasks', newTask({ title: 'Payroll ask', workstream: 'Payroll', status: 'Done', ownerId: people.Ravi.id }))).status, 400);
+    const ask = await asha.send('post', '/api/tasks', newTask({ title: 'Payroll ask', workstream: 'Payroll', status: 'In progress', ownerId: people.Ravi.id }));
     assert.equal(ask.status, 201);
-    assert.deepEqual([ask.body.task.status, ask.body.task.acceptance], ['Not started', 'pending']);
+    assert.deepEqual([ask.body.task.status, ask.body.task.acceptance], ['In progress', 'pending']);
     assert.equal((await asha.send('post', '/api/tasks', newTask({ title: 'Brand new', workstream: 'Brand new project' }))).status, 403);
     assert.equal((await asha.send('patch', `/api/tasks/${websiteTask.id}`, { workstream: 'Payroll', version: websiteTask.version })).status, 403);
     assert.equal((await asha.send('patch', `/api/tasks/${otherTask.id}`, { title: 'Nope', version: otherTask.version })).status, 403);

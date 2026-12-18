@@ -33,7 +33,8 @@ test('every task field, status and priority saves and reloads through the UI', a
   await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill(title);
-  await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'IT' });
+  // No department when adding a task.
+  await expect(editor.getByLabel('Department', { exact: true })).toHaveCount(0);
   await editor.getByLabel('Project', { exact: true }).fill('All UI fields');
   await editor.getByLabel('Status', { exact: true }).selectOption('Blocked');
   await editor.getByLabel('Priority', { exact: true }).selectOption('High');
@@ -42,6 +43,11 @@ test('every task field, status and priority saves and reloads through the UI', a
   await editor.getByLabel('Due date').fill('2026-10-15');
   const notes = 'Line one, "quoted"\nLine two: café / नमस्ते 👋';
   await editor.getByLabel('Notes / next step').fill(notes);
+  await editor.getByRole('button', { name: 'Save task', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  // The department is set afterwards, from the task's edit form.
+  await page.getByRole('button', { name: `Edit ${title}`, exact: true }).click();
+  await editor.getByLabel('Department', { exact: true }).selectOption({ label: 'IT' });
   await editor.getByRole('button', { name: 'Save task', exact: true }).click();
   await expect(editor).toHaveCount(0);
   for (const status of ['Not started', 'In progress', 'Blocked']) {
@@ -135,7 +141,6 @@ test('empty departments, inherited department selection and catalog removals wor
   await page.getByLabel('Filter by department').selectOption({ label: 'Simulation empty team' });
   await expect(page.getByRole('heading', { name: 'A fresh start.' })).toBeVisible();
   await page.getByRole('button', { name: 'Add Task', exact: true }).first().click();
-  await expect(page.getByRole('dialog').getByLabel('Department', { exact: true }).locator('option:checked')).toHaveText('Simulation empty team');
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('Simulation reassignment');
   await page.getByRole('dialog').getByLabel('Project').fill('Simulation');
   await page.getByRole('dialog').getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Simulation owner' });

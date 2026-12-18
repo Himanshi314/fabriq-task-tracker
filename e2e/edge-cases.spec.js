@@ -43,7 +43,12 @@ test('search, owner/status filters, due-date alerts and empty results work toget
   await expect(title(missing.title)).toBeVisible();
   await expect(title(blocked.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
+  // A status card opens its tasks in a window; "Show in the task list" filters the list instead.
   await page.getByRole('button', { name: /^Blocked\s/ }).click();
+  const statusWindow = page.getByRole('dialog');
+  await expect(statusWindow.getByRole('button', { name: blocked.title, exact: true })).toBeVisible();
+  await expect(statusWindow.getByRole('button', { name: missing.title, exact: true })).toHaveCount(0);
+  await statusWindow.getByRole('button', { name: 'Show in the task list' }).click();
   await expect(title(blocked.title)).toBeVisible();
   await expect(title(missing.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
@@ -316,8 +321,10 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   await expect(page.locator('.person-heading').first()).toBeVisible();
   await expect(summary).toContainText('1 of 2 Tasks Completed');
 
-  // The Done status card opens the folder, and pressing it again goes back.
+  // The Done status card opens its tasks; from there they can be shown in the Completed folder.
   await summary.getByRole('button', { name: /^Completed/ }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: first.title, exact: true })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Show in the task list' }).click();
   await expect(folder('Completed', 1)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: /^Completed Tasks/ })).toBeVisible();
   await expect(title(first)).toBeVisible();
@@ -331,7 +338,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   page.once('dialog', (dialog) => { expect(dialog.message()).toBe('Discard your unsaved changes?'); dialog.accept(); });
   await page.getByRole('button', { name: 'Close dialog' }).click();
   await expect(editor).toBeHidden();
-  await summary.getByRole('button', { name: /^Completed/ }).click();
+  await folder('Active', 1).click();
   await expect(folder('Active', 1)).toHaveAttribute('aria-pressed', 'true');
 
   await page.getByLabel(`Status for ${second.title}`).selectOption('Done');

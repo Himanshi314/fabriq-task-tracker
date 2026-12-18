@@ -64,6 +64,11 @@ describe('daily to-do list', () => {
     assert.equal((await lead.tracker()).tasks.find((item) => item.id === mine.id).pickDays, 3);
     await db.prepare("DELETE FROM daily_picks WHERE day IN ('2020-01-01','2020-01-02')").run();
     assert.equal((await ravi.send('post', `/api/tasks/${mine.id}/today`, { picked: false })).status, 200);
+    // Working days in a row: Thursday, Friday, then Monday is three in a row (the weekend doesn't count);
+    // a gap on a working day (Wednesday 1 Jan) ends the run.
+    for (const day of ['2019-12-31', '2020-01-02', '2020-01-03', '2020-01-06']) await db.prepare('INSERT INTO daily_picks (day,owner_id,task_id,picked_by,picked_at) VALUES (?,?,?,?,?)').run(day, people.Ravi.id, mine.id, by, new Date().toISOString());
+    assert.equal((await ravi.tracker()).tasks.find((item) => item.id === mine.id).pickRun, 3);
+    await db.prepare("DELETE FROM daily_picks WHERE day IN ('2019-12-31','2020-01-02','2020-01-03','2020-01-06')").run();
   });
 
   test('you pick your own accepted, open tasks for today', async () => {

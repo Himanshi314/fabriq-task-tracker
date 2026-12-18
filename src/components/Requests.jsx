@@ -35,6 +35,7 @@ function IncomingRequest({ task, me, today, onAccept, onDecline, onOpen }) {
   const [mode, setMode] = useState('');
   const [due, setDue] = useState(task.due && task.due >= today ? task.due : '');
   const [time, setTime] = useState('');
+  const [start, setStart] = useState(task.assigned || today);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,8 +48,9 @@ function IncomingRequest({ task, me, today, onAccept, onDecline, onOpen }) {
       <button className="request-title" aria-label={`Open ${task.title}`} onClick={() => onOpen(task)}>{task.title}</button>
       <small>From {task.assignedBy || 'someone'}{task.workstream && ` · ${task.workstream}`}{task.due && ` · needed by ${formatDate(task.due)}`}{others.length > 0 && ` · with ${others.join(', ')}`}</small>{shared && <small className="request-hint">Shared with you. You answer for yourself, whenever suits you.</small>}
       {task.notes && <p className="request-notes">{task.notes}</p>}
-      {mode === 'accept' && <form className="request-form" onSubmit={(event) => { event.preventDefault(); run(() => onAccept(task, { due, dueTime: time })); }}>
-        {task.repeat ? <p className="request-hint wide">BAU: no end date. It comes back on your day {task.repeat === 'daily' ? 'every day' : task.repeat === 'mon-sat' ? 'Monday to Saturday' : 'every weekday'} to tick off.</p> : <><label>I’ll finish by<input type="date" aria-label="I’ll finish by" value={due} min={task.assigned || undefined} onChange={(event) => setDue(event.target.value)} required autoFocus /></label>
+      {mode === 'accept' && <form className="request-form" onSubmit={(event) => { event.preventDefault(); run(() => onAccept(task, shared ? { due, dueTime: time } : { start, due, dueTime: time })); }}>
+        {!shared && <label>I’ll start on<input type="date" aria-label="I’ll start on" value={start} max={due || undefined} onChange={(event) => setStart(event.target.value)} required /></label>}
+        {task.repeat ? <p className="request-hint wide">BAU: no end date. It comes back on your day {task.repeat === 'daily' ? 'every day' : task.repeat === 'mon-sat' ? 'Monday to Saturday' : 'every weekday'} to tick off.</p> : <><label>I’ll finish by<input type="date" aria-label="I’ll finish by" value={due} min={(shared ? task.assigned : start) || undefined} onChange={(event) => setDue(event.target.value)} required autoFocus /></label>
         <label>Time (optional)<input type="time" aria-label="Time (optional)" value={time} onChange={(event) => setTime(event.target.value)} /></label></>}
         <div className="request-form-actions"><button type="button" className="button small" disabled={busy} onClick={() => setMode('')}>Cancel</button><button className="button small primary" disabled={busy}>{busy ? 'Saving…' : 'Accept'}</button></div>
       </form>}
@@ -110,7 +112,7 @@ export function MoveDate({ task, history, onSave, onClose }) {
   }
   return <Modal wide title="Change the committed date" subtitle={`${task.title} · committed to ${formatDue(task.due, task.dueTime)}`} onClose={onClose} busy={busy}>
     <form className="task-form" onSubmit={submit}>
-      <label>New date<input type="date" aria-label="New date" value={due} min={task.assigned || undefined} onChange={(event) => setDue(event.target.value)} required /></label>
+      <label>New date<input type="date" aria-label="New date" value={due} min={task.assigned || undefined} onChange={(event) => setDue(event.target.value)} required />{task.assigned && <small>Not before the start date, {formatDate(task.assigned)}.</small>}</label>
       <label>Time (optional)<input type="time" aria-label="New time" value={time} onChange={(event) => setTime(event.target.value)} /></label>
       <label className="full">Why is it moving?<textarea aria-label="Why is it moving?" rows={2} value={reason} onChange={(event) => setReason(event.target.value)} required minLength={3} maxLength={500} placeholder="e.g. Waiting for the final numbers" autoFocus /></label>
       <p className="muted full">Whoever gave you this task and your manager will see your reason.</p>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { repeatLabel } from '../bau.js';
 import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive, Plus, X, CornerDownRight, ListChecks } from 'lucide-react';
 import Modal from './Modal.jsx';
-import { STATUSES, PRIORITIES, statusClass, statusLabel } from '../../shared/constants.js';
+import { STATUSES, PRIORITIES, WAITING, statusClass, statusLabel } from '../../shared/constants.js';
 
 const writable = ['title', 'departmentId', 'workstream', 'status', 'priority', 'ownerId', 'assigned', 'due', 'notes', 'repeat'];
 function formFrom(task, departments, defaultDepartment) {
@@ -76,7 +76,7 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
     if (filledRows.some((row) => !row.ownerId && !managing)) { setError('Choose who does each subtask.'); return; }
     setBusy(true); setError('');
     const body = managing ? { ...form, ...(committedMove ? { dueReason: dueReason.trim() } : {}) }
-      : task ? Object.fromEntries(askKeys.map((key) => [key, form[key]])) : { ...form, status: 'Not started', assigned: '' };
+      : task ? Object.fromEntries(askKeys.map((key) => [key, form[key]])) : { ...form, assigned: '' };
     try {
       const saved = await onSave(task?.id, { ...body, partners: form.partners.filter((id) => id !== form.ownerId), ...(task ? { version } : {}), ...(parent ? { parentId: parent.id } : {}) });
       forget();
@@ -103,12 +103,12 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
       {restored && <p className="draft-note full" role="status">We kept the task you hadn’t saved yet.<button type="button" className="link-button" onClick={() => { setForm(blank()); setRestored(false); }}>Start fresh</button></p>}
       <label className="full">Task<input name="title" value={form.title} onChange={change} placeholder="What needs to get done?" maxLength={200} required autoFocus /></label>
       {!parent && !task?.parentId && <label className="full bau-field">BAU (repeats every day)<select name="repeat" aria-label="BAU" value={form.repeat || ''} onChange={change}><option value="">No, a one-time task</option><option value="daily">Yes, BAU, it comes back every day</option>{['weekdays', 'mon-sat'].includes(form.repeat) && <option value={form.repeat}>Yes, BAU, {repeatLabel(form.repeat)}</option>}</select>{form.repeat ? <small>It shows on their dashboard every day, unticked. They tick it off for the day; tomorrow it starts fresh. Set BAU back to No to stop it.</small> : <small>Choose Yes for daily work like updating the attendance sheet.</small>}</label>}
-      <label>Department<select name="departmentId" aria-label="Department" value={form.departmentId} onChange={change} required>{departments.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+      {task && <label>Department<select name="departmentId" aria-label="Department" value={form.departmentId} onChange={change} required>{departments.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>}
       {parent || task?.parentId ? <label>Project<input aria-label="Project" value={(parent || task).workstream || 'No project'} readOnly disabled /><small>A subtask stays in its main task’s project.</small></label>
         : mode === 'full'
         ? <label>Project<input name="workstream" aria-label="Project" value={form.workstream} onChange={change} list="workstreams" placeholder="No project" maxLength={80} /><datalist id="workstreams">{projects.map((value) => <option value={value} key={value} />)}</datalist></label>
         : <label>Project<select name="workstream" aria-label="Project" value={form.workstream} onChange={change} required={mode === 'lead'}>{mode === 'lead' ? <option value="" disabled>Choose a project you lead</option> : <option value="">No project</option>}{projectChoices.map((value) => <option value={value} key={value}>{value}{ledProjects.includes(value) && mode !== 'lead' ? ' (you lead)' : ''}</option>)}</select></label>}
-      {managing && <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select>{task?.status === 'Done' && form.status !== 'Done' && <small>Saving reopens it and moves it back to Active.</small>}</label>}
+      {(managing || !task) && <label>Status<select name="status" aria-label="Status" value={form.status} onChange={change}>{STATUSES.filter((value) => task || value !== WAITING).map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select>{task?.status === 'Done' && form.status !== 'Done' && <small>Saving reopens it and moves it back to Active.</small>}</label>}
       <label>Priority<select name="priority" aria-label="Priority" value={form.priority} onChange={change}>{PRIORITIES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>
       <label className="full">{managing ? 'Assigned to' : 'Who should do this?'}<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change} required={!managing} disabled={ownerLocked}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Choose a person</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select>{forOther ? <small>They’ll be asked to accept it and commit to a date. You’ll be recorded as the person who gave it.</small> : form.ownerId && task && form.ownerId === task.ownerId ? <small>{task.assignedBy ? `Given by ${task.assignedBy}` : 'Who gave this wasn’t recorded.'}</small> : null}</label>
       {form.ownerId && <fieldset className="partner-picker full" disabled={ownerLocked}><legend>Working on it together with <span className="muted">(optional)</span></legend><div>{owners.filter((item) => item.id !== form.ownerId).map((item) => { const on = form.partners.includes(item.id); return <label key={item.id} className={`partner-chip ${on ? 'on' : ''}`}><input type="checkbox" checked={on} onChange={() => setForm((previous) => ({ ...previous, partners: on ? previous.partners.filter((id) => id !== item.id) : [...previous.partners, item.id] }))} />{item.id === me ? `${item.name} (me)` : item.name}</label>; })}</div><small>Everyone ticked sees this task on their own dashboard and can update it.</small></fieldset>}
