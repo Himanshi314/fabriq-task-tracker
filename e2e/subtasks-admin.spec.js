@@ -78,7 +78,9 @@ test('subtasks, the Admin’s Organisation view and a person’s overview', asyn
   const views = omar.getByRole('group', { name: 'Whose work to show' });
   await expect(views.getByRole('button', { name: 'My View' })).toHaveAttribute('aria-pressed', 'true');
   await views.getByRole('button', { name: 'Organisation View' }).click();
-  await expect(omar.getByRole('heading', { name: 'Workspace Overview' })).toBeVisible();
+  // Only the Super Admin and the office display get the fabrIQ & MTV block.
+  await expect(omar.getByRole('heading', { name: /^Good (morning|afternoon|evening), / })).toBeVisible();
+  await expect(omar.getByRole('heading', { name: 'Workspace Overview' })).toHaveCount(0);
   await expect(omar.getByRole('button', { name: 'Org launch plan', exact: true })).toBeVisible();
   // The tighter overview: overdue, due today and date changes beside task ageing; no weekly chart.
   await expect(omar.getByText('Due Date Changes').or(omar.getByText('Due Date Change'))).toBeVisible();
@@ -97,7 +99,7 @@ test('subtasks, the Admin’s Organisation view and a person’s overview', asyn
   const overview = omar.getByRole('dialog');
   await expect(overview).toContainText('On-time Rate');
   await expect(overview).toContainText('Open Task Ageing');
-  await expect(overview.getByRole('button', { name: 'Org launch plan' })).toBeVisible();
+  await expect(overview.getByRole('button', { name: 'Org launch plan', exact: true })).toBeVisible();
   await overview.getByRole('button', { name: 'Close', exact: true }).click();
 
   // The Admin's Access screen: roles only, no Super Admin, passwords, disabling or deleting.

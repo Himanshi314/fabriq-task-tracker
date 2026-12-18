@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 18) throw new Error('This database was created by a newer app version.');
+    if (version > 19) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -281,6 +281,19 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (18);
       `);
     }
+    if (version < 19) {
+      // BAU (business as usual): a task that comes back on the person's day, every working day (or the days
+      // chosen), ticked off one day at a time. The log keeps which days it was done, by whom.
+      await db.exec(`
+        ALTER TABLE tasks ADD COLUMN repeat TEXT NOT NULL DEFAULT '';
+        CREATE TABLE bau_log (
+          task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, owner_id TEXT NOT NULL REFERENCES owners(id) ON DELETE CASCADE,
+          day TEXT NOT NULL, done_by TEXT REFERENCES users(id), done_at TEXT NOT NULL, PRIMARY KEY (task_id, owner_id, day)
+        );
+        CREATE INDEX bau_log_day ON bau_log(day);
+        INSERT INTO schema_migrations (version) VALUES (19);
+      `);
+    }
   });
 }
 
@@ -361,6 +374,7 @@ export function mapTask(t) {
     parentId: t.parent_id || '', parentTitle: t.parent_id ? t.parent_title || '' : '',
     // How many different days it was picked for "my day": picked again and again but not done means it keeps slipping.
     pickDays: Number(t.pick_days || 0), lastPicked: t.last_picked || '',
+    repeat: t.repeat || '',
   };
 }
 const DEPENDENCY_SELECT = `SELECT dp.*, t.title AS task_title, t.owner_id AS task_owner_id, tow.name AS task_owner_name,

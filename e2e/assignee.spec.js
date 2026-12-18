@@ -112,8 +112,8 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.reload();
   const lens = assignee.getByRole('group', { name: 'Whose tasks' });
   await expect(lens.getByRole('button', { name: 'My tasks' })).toHaveAttribute('aria-pressed', 'true');
-  await lens.getByRole('button', { name: 'Projects I Own' }).click();
-  await expect(assignee.getByRole('heading', { name: /^Projects I Own/ })).toBeVisible();
+  await lens.getByRole('button', { name: 'My Projects' }).click();
+  await expect(assignee.getByRole('heading', { name: /^My Projects/ })).toBeVisible();
   await expect(assignee.getByRole('region', { name: 'My day' })).toHaveCount(0);
   await lens.getByRole('button', { name: 'My tasks' }).click();
   const meeraOwner = (await (await assignee.request.get('/api/auth/me')).json()).user.ownerId;

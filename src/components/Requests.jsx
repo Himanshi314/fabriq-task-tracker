@@ -48,8 +48,8 @@ function IncomingRequest({ task, me, today, onAccept, onDecline, onOpen }) {
       <small>From {task.assignedBy || 'someone'}{task.workstream && ` · ${task.workstream}`}{task.due && ` · needed by ${formatDate(task.due)}`}{others.length > 0 && ` · with ${others.join(', ')}`}</small>{shared && <small className="request-hint">Shared with you. You answer for yourself, whenever suits you.</small>}
       {task.notes && <p className="request-notes">{task.notes}</p>}
       {mode === 'accept' && <form className="request-form" onSubmit={(event) => { event.preventDefault(); run(() => onAccept(task, { due, dueTime: time })); }}>
-        <label>I’ll finish by<input type="date" aria-label="I’ll finish by" value={due} min={task.assigned || undefined} onChange={(event) => setDue(event.target.value)} required autoFocus /></label>
-        <label>Time (optional)<input type="time" aria-label="Time (optional)" value={time} onChange={(event) => setTime(event.target.value)} /></label>
+        {task.repeat ? <p className="request-hint wide">BAU: no end date. It comes back on your day {task.repeat === 'daily' ? 'every day' : task.repeat === 'mon-sat' ? 'Monday to Saturday' : 'every weekday'} to tick off.</p> : <><label>I’ll finish by<input type="date" aria-label="I’ll finish by" value={due} min={task.assigned || undefined} onChange={(event) => setDue(event.target.value)} required autoFocus /></label>
+        <label>Time (optional)<input type="time" aria-label="Time (optional)" value={time} onChange={(event) => setTime(event.target.value)} /></label></>}
         <div className="request-form-actions"><button type="button" className="button small" disabled={busy} onClick={() => setMode('')}>Cancel</button><button className="button small primary" disabled={busy}>{busy ? 'Saving…' : 'Accept'}</button></div>
       </form>}
       {mode === 'decline' && <form className="request-form" onSubmit={(event) => { event.preventDefault(); run(() => onDecline(task, { reason: reason.trim() })); }}>

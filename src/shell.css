@@ -730,3 +730,65 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 /* One even gap between every block on the dashboard. */
 .overview-page.compact > *:not(.workspace-footer) { margin-top: 0 !important; margin-bottom: 14px !important; }
 .overview-page.compact > .workspace-footer { margin-top: 24px !important; }
+
+/* BAU: the recurring tasks, ticked off each day in My Day. */
+.bau-today { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: #f1f5ff; border: 1px solid #dbe4fb; }
+.bau-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bau-head .eyebrow { display: inline-flex; align-items: center; gap: 5px; color: #2a4a9c; }
+.bau-count { font-size: 11px; font-weight: 600; color: #2a4a9c; background: #dfe8ff; padding: 2px 8px; border-radius: 999px; }
+.bau-count.all { background: #dcf3e3; color: #1e6b3a; }
+.bau-today ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.bau-today li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; background: #fff; border: 1px solid #e3e9f8; border-radius: 10px; }
+.bau-today li.is-done .my-day-title { color: #8c9685; text-decoration: line-through; }
+.bau-today small { font-size: 11px; color: #7a86a3; white-space: nowrap; }
+.bau-tick { flex: none; width: 22px; height: 22px; border-radius: 7px; border: 2px solid #9fb2e3; background: #fff; display: grid; place-items: center; color: #fff; cursor: pointer; padding: 0; transition: background .15s, border-color .15s, transform .15s; }
+.bau-tick:hover:not(:disabled) { border-color: #2a4a9c; }
+.bau-tick.on { background: #1f8a4c; border-color: #1f8a4c; animation: bau-pop .25s ease-out; }
+@keyframes bau-pop { 50% { transform: scale(1.18); } }
+.bau-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #e7eeff; color: #2a4a9c; white-space: nowrap; }
+.bau-badge.done { background: #dcf3e3; color: #1e6b3a; }
+.po-bau ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.po-bau li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 12px; align-items: center; font-size: 13.5px; padding: 4px 6px; }
+.bau-dots { display: inline-flex; gap: 3px; }
+.bau-dots i { width: 10px; height: 10px; border-radius: 3px; background: #f3d4d0; }
+.bau-dots i.done { background: #34a565; }
+.bau-dots i.today { outline: 2px solid #9fb2e3; outline-offset: 1px; }
+.bau-dots i.today:not(.done) { background: #e6ebf4; }
+.po-bau small { color: var(--ink-soft); white-space: nowrap; }
+@media (max-width: 560px) { .po-bau li { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* Dashboard: a narrower Overall Progress (split by project) and BAU beside the status cards. */
+.status-cards { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+html[data-company="joint"] .status-card.bau { --status-colour: #4f6fd1; }
+.status-card.bau > strong small { font-size: .6em; font-weight: 500; opacity: .6; margin-left: 1px; }
+@media (min-width: 1000px) {
+  .overview-page.compact .dashboard { grid-template-columns: minmax(280px, 1fr) minmax(0, 2.3fr); }
+}
+.project-progress { max-height: 92px; overflow-y: auto; padding-right: 4px; scrollbar-width: thin; }
+.company-progress.project-progress > div { grid-template-columns: minmax(0, 1fr) minmax(40px, 70px) 34px; gap: 8px; }
+.project-progress > div > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-progress .company-progress-track span { background: var(--j-mint, #5fd3a0); }
+html[data-company] .overview-page.compact .completion-card > .project-progress { width: auto; min-width: 0; }
+html[data-company] .overview-page.compact .completion-card:has(> .project-progress) > .gauge { display: none; }
+@media (min-width: 361px) and (max-width: 800px) { .status-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* Person overview: bigger window, smaller numbers, the same task rows as the dashboard. */
+.modal.po-modal { width: min(1240px, calc(100vw - 40px)); }
+.po-dash .stat-tile { padding: 9px 12px; }
+.po-dash .stat-icon { width: 24px; height: 24px; margin-bottom: 4px; }
+.po-dash .stat-tile strong { font-size: 19px; }
+.po-dash .stat-tile > span:last-child { font-size: 11.5px; }
+.po-dash .completion-card { padding: 12px 16px; }
+.po-dash .completion-number { font-size: 30px; }
+.po-dash .completion-card .gauge { width: 84px; }
+.po-dash .week-bars { min-height: 70px; }
+.po-dash .week-total strong { font-size: 19px; }
+.po-dash .aging-band strong { font-size: 16px; }
+.po-latest .task-list.po-task-list { display: block; max-height: min(52vh, 520px); overflow-y: auto; padding-right: 4px; }
+.po-dash .stat-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 0; align-items: center; min-height: 0; padding: 8px 12px; }
+.po-dash .stat-tile > .stat-icon { grid-row: 1 / span 2; margin: 0; }
+.po-dash .stat-tile > strong { line-height: 1.1; }
+.po-dash .stat-tiles { gap: 8px; align-content: start; }
+.po-dash .completion-card { min-height: 0; }
+.po-dash .completion-card .gauge { width: 70px; }
+.po-dash .completion-number { font-size: 26px; }

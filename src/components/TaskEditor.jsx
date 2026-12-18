@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { REPEATS, repeatLabel } from '../bau.js';
 import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive, Plus, X, CornerDownRight, ListChecks } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { STATUSES, PRIORITIES, statusClass, statusLabel } from '../../shared/constants.js';
 
-const writable = ['title', 'departmentId', 'workstream', 'status', 'priority', 'ownerId', 'assigned', 'due', 'notes'];
+const writable = ['title', 'departmentId', 'workstream', 'status', 'priority', 'ownerId', 'assigned', 'due', 'notes', 'repeat'];
 function formFrom(task, departments, defaultDepartment) {
-  return task ? { ...Object.fromEntries(writable.map((key) => [key, task[key]])), partners: (task.partners || []).map((p) => p.ownerId) } : { title: '', departmentId: defaultDepartment || departments[0]?.id || '', workstream: '', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '', partners: [] };
+  return task ? { ...Object.fromEntries(writable.map((key) => [key, task[key]])), partners: (task.partners || []).map((p) => p.ownerId) } : { title: '', departmentId: defaultDepartment || departments[0]?.id || '', workstream: '', status: 'Not started', priority: 'Medium', ownerId: '', assigned: '', due: '', notes: '', partners: [], repeat: '' };
 }
 export const formatDate = (date) => date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
 export const formatDateTime = (value) => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -14,7 +15,7 @@ const Assignment = ({ task }) => <><div className="detail-item"><UserRound size=
 
 // mode: 'full' (HR admin), 'lead' (editing a task in a project you lead), 'ask' (editing an ask you sent),
 // 'new' (anyone else adding a task: an ask, or a full task when it's in a project they lead).
-const askKeys = ['title', 'departmentId', 'workstream', 'priority', 'ownerId', 'due', 'notes', 'partners'];
+const askKeys = ['title', 'departmentId', 'workstream', 'priority', 'ownerId', 'due', 'notes', 'partners', 'repeat'];
 // parent: adding a subtask under that task. subtasks: the task's existing subtasks; new ones can be typed in below.
 let rowKey = 0;
 export default function TaskEditor({ task, parent = null, subtasks = [], onAddSubtasks, departments, owners, projects = [], ledProjects = [], mode = 'full', me = '', ownerLocked = false, defaultDepartment, onSave, onClose, onReload }) {
@@ -111,6 +112,7 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
       <label className="full">{managing ? 'Assigned to' : 'Who should do this?'}<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change} required={!managing} disabled={ownerLocked}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Choose a person</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select>{forOther ? <small>They’ll be asked to accept it and commit to a date. You’ll be recorded as the person who gave it.</small> : form.ownerId && task && form.ownerId === task.ownerId ? <small>{task.assignedBy ? `Given by ${task.assignedBy}` : 'Who gave this wasn’t recorded.'}</small> : null}</label>
       {form.ownerId && <fieldset className="partner-picker full" disabled={ownerLocked}><legend>Working on it together with <span className="muted">(optional)</span></legend><div>{owners.filter((item) => item.id !== form.ownerId).map((item) => { const on = form.partners.includes(item.id); return <label key={item.id} className={`partner-chip ${on ? 'on' : ''}`}><input type="checkbox" checked={on} onChange={() => setForm((previous) => ({ ...previous, partners: on ? previous.partners.filter((id) => id !== item.id) : [...previous.partners, item.id] }))} />{item.id === me ? `${item.name} (me)` : item.name}</label>; })}</div><small>Everyone ticked sees this task on their own dashboard and can update it.</small></fieldset>}
       {managing && <label>Start date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>}
+      {!parent && !task?.parentId && <label>Repeats<select name="repeat" aria-label="Repeats" value={form.repeat || ''} onChange={change}>{REPEATS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{form.repeat && <small>BAU: it shows up on their day, every {repeatLabel(form.repeat) === 'Every day' ? 'day' : `day ${repeatLabel(form.repeat)}`}, to tick off. Set it to Done to stop it.</small>}</label>}
       <label>{managing ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} max={parent?.due || undefined} onChange={change} />{parent?.due && <small>By {formatDate(parent.due)} at the latest.</small>}</label>
       {committedMove && <label className="full">Why is the committed date moving?<input name="dueReason" aria-label="Why is the committed date moving?" value={dueReason} onChange={(event) => setDueReason(event.target.value)} required minLength={3} maxLength={500} placeholder="e.g. Client moved the review" /><small>{task.owner} committed to {formatDate(task.due)}. The change is counted and kept in the task’s history.</small></label>}
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder={managing ? 'What’s the latest? What happens next?' : 'Anything they need to know?'} /></label>

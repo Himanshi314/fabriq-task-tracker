@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { allTasks, getTask, allDependencies, getDependency, allProjects, leadRoles, allDueChanges, picksFor, publicUser, now, transaction, audit } from './database.js';
 import { authenticate, requireAdmin, requireStaff, requireCatalogEditor, requireReader, requireTaskUpdater, requirePasswordChanged, hashPassword, verifyPassword, setSession, clearSession, sessionPayload } from './security.js';
-import { taskSchema, createTaskSchema, adminRoleSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
+import { taskSchema, createTaskSchema, adminRoleSchema, patchTaskSchema, assigneePatchSchema, versionSchema, requesterPatchSchema, acceptSchema, declineSchema, bauDoneSchema, dueChangeSchema, todayPickSchema, loginSchema, changePasswordSchema, forgotSchema, resetSchema, leadSchema, deleteUserSchema, catalogSchema, projectSchema, dependencySchema, resolveDependencySchema, createUserSchema, patchUserSchema, passwordSchema, signupSchema, profileSchema, validateDates, fail } from './validation.js';
 import { todayIn, emailMatchesCompany, companyForEmail } from './config.js';
 import { COMPANY_NAMES, WAITING } from '../shared/constants.js';
 import { createCsv, createPdf } from './reports.js';
@@ -265,13 +265,14 @@ export async function createApp(db, config) {
     const [ty, tm, td] = today.split('-').map(Number);
     const yesterday = new Date(Date.UTC(ty, tm - 1, td - 1)).toISOString().slice(0, 10);
     let yesterdayPicks = await picksFor(db, yesterday);
+    let bauLog = await bauLogSince(new Date(Date.UTC(ty, tm - 1, td - 42)).toISOString().slice(0, 10));
     const projects = await allProjects(db);
     // The people who report to the signed-in person, by the manager email on their profile.
     // Each company's totals (people, open, overdue, % done), shown to everyone on the fabrIQ and MTV boxes.
     // Only counts leave the server, so people who see only their own tasks still get the big picture.
     const ownerCompany = new Map(owners.map((owner) => [owner.id, owner.company || '']));
     const companyStats = Object.fromEntries(['fabriq', 'mtv'].map((company) => {
-      const counted = tasks.filter((task) => !task.archivedAt && ownerCompany.get(task.ownerId) === company && (!task.parkedAt || task.status === 'Done'));
+      const counted = tasks.filter((task) => !task.archivedAt && !task.repeat && ownerCompany.get(task.ownerId) === company && (!task.parkedAt || task.status === 'Done'));
       const done = counted.filter((task) => task.status === 'Done').length;
       return [company, { people: owners.filter((owner) => owner.company === company).length, open: counted.length - done, overdue: counted.filter((task) => task.status !== 'Done' && task.due && task.due < today).length, percent: counted.length ? Math.round(done / counted.length * 100) : 0 }];
     }));
@@ -295,8 +296,9 @@ export async function createApp(db, config) {
       dueChanges = dueChanges.filter((item) => mine.has(item.taskId));
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
       yesterdayPicks = yesterdayPicks.filter((item) => mine.has(item.taskId));
+      bauLog = bauLog.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, companyStats, leadRoles: await leadRoles(db), team, superAdminTasks: true, notifications: await notificationsFor(req.user.id), today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, bauLog, projects, companyStats, leadRoles: await leadRoles(db), team, superAdminTasks: true, notifications: await notificationsFor(req.user.id), today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {
@@ -393,6 +395,9 @@ export async function createApp(db, config) {
     return project;
   }
   // A task given to someone else waits for them to accept it; a task you give yourself (or nobody) doesn't.
+  // Which days a BAU task comes back on. Days are YYYY-MM-DD in the office's timezone.
+  const bauOn = (repeat, day) => { const weekday = new Date(`${day}T00:00:00Z`).getUTCDay(); return repeat === 'daily' || (repeat === 'mon-sat' && weekday !== 0) || (repeat === 'weekdays' && weekday !== 0 && weekday !== 6); };
+  const bauLogSince = async (day) => (await db.prepare('SELECT task_id,owner_id,day FROM bau_log WHERE day>=? ORDER BY day').all(day)).map((row) => ({ taskId: row.task_id, ownerId: row.owner_id, day: row.day }));
   const acceptanceFor = (who, ownerId) => ownerId && ownerId !== who.ownerId ? 'pending' : 'accepted';
 
   app.post('/api/tasks', async (req, res) => {
@@ -404,6 +409,7 @@ export async function createApp(db, config) {
       const who = await access(req);
       if (!who.admin && !who.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks.');
       let project;
+      if (parentId && task.repeat) fail(400, 'A subtask can’t be BAU. Make it its own task.');
       if (parentId) {
         await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(parentId);
         const parent = await getTask(db, parentId);
@@ -424,8 +430,8 @@ export async function createApp(db, config) {
       await verifyCatalog(task);
       const at = now();
       const order = (await db.prepare('SELECT coalesce(max(sort_order),0)+1 AS next FROM tasks').get()).next;
-      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance,parent_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId), parentId || null);
+      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance,parent_id,repeat)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId), parentId || null, task.repeat || '');
       await setPartners(req, id, task.ownerId, task.partners);
       await audit(db, req.user, parentId ? 'created subtask' : 'created', 'task', id, task.title, null, await getTask(db, id));
       await syncParent(req, parentId);
@@ -450,6 +456,7 @@ export async function createApp(db, config) {
       const { version, dueReason, ...patch } = schema.parse(req.body);
       // A partial update (e.g. only the status) leaves the people sharing the task alone.
       if (req.body?.partners === undefined) delete patch.partners;
+      if (req.body?.repeat === undefined) delete patch.repeat;
       if (version !== before.version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
       if (before.archivedAt) fail(409, 'This task is archived. Restore it before making changes.');
       const answer = mine ? myPart(who, before).acceptance : before.acceptance;
@@ -476,9 +483,10 @@ export async function createApp(db, config) {
       // Once someone has committed to a date, it only moves with a reason, and every move is counted.
       const committed = before.acceptance === 'accepted' && !reassigned && before.due && next.due !== before.due;
       if (committed && !dueReason) fail(400, 'Give a reason for changing the committed date.');
+      if (next.repeat && before.parentId) fail(400, 'A subtask can’t be BAU. Make it its own task.');
       await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned_by=?,assigned=?,due=?,notes=?,
-        updated_at=?,updated_by=?,version=version+1,project_id=?,acceptance=?,decline_reason=?,responded_at=?,due_changes=due_changes+? WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, project?.id || null,
-        acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, req.params.id);
+        updated_at=?,updated_by=?,version=version+1,project_id=?,acceptance=?,decline_reason=?,responded_at=?,due_changes=due_changes+?,repeat=? WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, project?.id || null,
+        acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, next.repeat || '', req.params.id);
       if (committed) {
         await recordDueChange(req, before, next.due, before.dueTime, dueReason);
         await notifyReason(req, before, { kind: 'date', message: `${req.user.name} moved the date of “${next.title}” to ${niceDate(next.due)}`, reason: dueReason });
@@ -516,6 +524,8 @@ export async function createApp(db, config) {
       await db.prepare('SELECT id FROM tasks WHERE id=? FOR UPDATE').get(req.params.id);
       const { who, task, part } = await receiverTask(req, req.params.id, version);
       if (part.acceptance === 'accepted') fail(409, 'You’ve already accepted this task.');
+      // BAU has no end date: it just comes back every day.
+      if (!due && !task.repeat) fail(400, 'Choose the date you’ll finish by.');
       validateDates({ assigned: task.assigned, due });
       await checkSubtaskDue(task.parentId, due);
       if (part.owner) {
@@ -609,6 +619,31 @@ export async function createApp(db, config) {
       }
     });
     res.json({ todayPicks: (await picksFor(db, day)).filter((item) => item.ownerId === req.user.owner_id), day });
+  });
+
+  // BAU: tick a recurring task off for today (or untick it). Only the people doing it, only on its days.
+  app.post('/api/tasks/:id/bau', async (req, res) => {
+    const { done } = bauDoneSchema.parse(req.body);
+    const day = todayIn(config.timezone);
+    await transaction(db, async () => {
+      const who = await access(req);
+      const task = await getTask(db, req.params.id);
+      if (!task || task.archivedAt) fail(404, 'Task not found.');
+      if (!task.repeat) fail(400, 'This isn’t a BAU task.');
+      if (!doing(who, task)) fail(403, 'Only the people doing this BAU task can tick it off.');
+      if (myPart(who, task)?.acceptance !== 'accepted') fail(409, 'Accept this task first.');
+      if (task.status === 'Done' || task.parkedAt) fail(409, 'This BAU task is stopped. Bring it back to tick it off.');
+      if (!bauOn(task.repeat, day)) fail(409, 'This BAU task doesn’t repeat today.');
+      const had = await db.prepare('SELECT 1 AS x FROM bau_log WHERE task_id=? AND owner_id=? AND day=?').get(task.id, who.ownerId, day);
+      if (done && !had) {
+        await db.prepare('INSERT INTO bau_log (task_id,owner_id,day,done_by,done_at) VALUES (?,?,?,?,?)').run(task.id, who.ownerId, day, req.user.id, now());
+        await audit(db, req.user, 'did BAU for today', 'task', task.id, task.title, null, { day });
+      } else if (!done && had) {
+        await db.prepare('DELETE FROM bau_log WHERE task_id=? AND owner_id=? AND day=?').run(task.id, who.ownerId, day);
+        await audit(db, req.user, 'unticked BAU for today', 'task', task.id, task.title, { day }, null);
+      }
+    });
+    res.json({ bauLog: (await bauLogSince(day)).filter((item) => item.ownerId === req.user.owner_id), day });
   });
 
   // Moving a committed date: the person doing it or the project's managers, always with a reason.
