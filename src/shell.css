@@ -792,3 +792,22 @@ html[data-company] .overview-page.compact .completion-card:has(> .project-progre
 .po-dash .completion-card { min-height: 0; }
 .po-dash .completion-card .gauge { width: 70px; }
 .po-dash .completion-number { font-size: 26px; }
+.bau-row-tick { border: 1px solid #c9d6f7; cursor: pointer; font-family: inherit; }
+.bau-row-tick:hover:not(:disabled) { border-color: #2a4a9c; }
+.bau-row-tick.done { border-color: #b7e2c6; }
+.bau-field select { font-weight: 500; }
+
+/* Overall Progress: a plain card like the others, underlined in lime. */
+html[data-company] .completion-card, html[data-company="joint"] .completion-card, html[data-company="fabriq"] .completion-card, html[data-company="mtv"] .completion-card { background: var(--card, #fff) !important; background-image: none !important; color: var(--ink, #1d2b26); border: 0 !important; border-bottom: 4px solid #84cc16 !important; }
+html[data-company] .completion-card::before, html[data-company] .completion-card::after { display: none !important; }
+html[data-company] .completion-card .eyebrow, html[data-company] .completion-card .tiny-muted, html[data-company] .completion-card > p { color: var(--ink-soft, #5b6660); opacity: 1; }
+html[data-company] .completion-card .completion-number, html[data-company] .completion-card .completion-number span { color: var(--ink, #1d2b26); }
+html[data-company] .completion-card .progress-track { background: #ecf3df; }
+html[data-company] .completion-card .progress-track span { background: #84cc16; }
+html[data-company] .completion-card .gauge-bg { stroke: #ecf3df; }
+html[data-company] .completion-card .gauge-fill { stroke: #84cc16; }
+html[data-company] .completion-card .company-progress > div { color: var(--ink-soft, #5b6660); }
+html[data-company] .completion-card .company-progress strong { color: var(--ink, #1d2b26); }
+html[data-company] .completion-card .company-progress-track { background: #ecf3df; }
+html[data-company] .completion-card .company-progress-track span, html[data-company] .completion-card .project-progress .company-progress-track span { background: #84cc16; }
+html[data-company] .completion-card .po-ontime, html[data-company] .completion-card .po-ontime span { color: var(--ink-soft, #5b6660); opacity: 1; }
