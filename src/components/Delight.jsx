@@ -59,7 +59,7 @@ export function CountUp({ value, duration = 700 }) {
 }
 
 // The greeting banner: a sky that changes through the day, with the sun rising, overhead and setting.
-export function SkyGreeting({ name, sub, streak, actions, slim = false }) {
+export function SkyGreeting({ name, sub, streak, actions, slim = false, heading = !slim }) {
   const { part, greeting, sun, up } = useDayPart();
   const x = 42 + sun * 52;
   const height = Math.sin(sun * Math.PI);
@@ -70,7 +70,7 @@ export function SkyGreeting({ name, sub, streak, actions, slim = false }) {
       <span className="sky-cloud one" /><span className="sky-cloud two" />
       <span className="sky-hill back" /><span className="sky-hill front" />
     </div>
-    <div className="sky-copy">{slim ? <p className="sky-hello">{greeting}, {name}.</p> : <h1>{greeting}, {name}.</h1>}{sub && <p className="greeting-sub">{sub}</p>}{streak && <StreakChip streak={streak} light />}</div>
+    <div className="sky-copy">{heading ? <h1>{greeting}, {name}.</h1> : <p className="sky-hello">{greeting}, {name}.</p>}{sub && <p className="greeting-sub">{sub}</p>}{streak && <StreakChip streak={streak} light />}</div>
     {actions}
   </section>;
 }

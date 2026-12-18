@@ -267,6 +267,14 @@ export async function createApp(db, config) {
     let yesterdayPicks = await picksFor(db, yesterday);
     const projects = await allProjects(db);
     // The people who report to the signed-in person, by the manager email on their profile.
+    // Each company's totals (people, open, overdue, % done), shown to everyone on the fabrIQ and MTV boxes.
+    // Only counts leave the server, so people who see only their own tasks still get the big picture.
+    const ownerCompany = new Map(owners.map((owner) => [owner.id, owner.company || '']));
+    const companyStats = Object.fromEntries(['fabriq', 'mtv'].map((company) => {
+      const counted = tasks.filter((task) => !task.archivedAt && ownerCompany.get(task.ownerId) === company && (!task.parkedAt || task.status === 'Done'));
+      const done = counted.filter((task) => task.status === 'Done').length;
+      return [company, { people: owners.filter((owner) => owner.company === company).length, open: counted.length - done, overdue: counted.filter((task) => task.status !== 'Done' && task.due && task.due < today).length, percent: counted.length ? Math.round(done / counted.length * 100) : 0 }];
+    }));
     const team = (await db.prepare("SELECT owner_id FROM users WHERE active=1 AND owner_id IS NOT NULL AND manager_email<>'' AND lower(manager_email)=lower(?)").all(req.user.email)).map((row) => row.owner_id);
     // Only HR admins see every task. Everyone else (assignees and viewers) sees the active tasks given to
     // them, the tasks they asked others to do, every task of the projects they lead, what those tasks wait
@@ -288,7 +296,7 @@ export async function createApp(db, config) {
       todayPicks = todayPicks.filter((item) => mine.has(item.taskId));
       yesterdayPicks = yesterdayPicks.filter((item) => mine.has(item.taskId));
     }
-    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, leadRoles: await leadRoles(db), team, superAdminTasks: true, notifications: await notificationsFor(req.user.id), today, timezone: config.timezone, serverTime: now() });
+    res.json({ tasks, departments, owners, dependencies, dueChanges, todayPicks, yesterdayPicks, projects, companyStats, leadRoles: await leadRoles(db), team, superAdminTasks: true, notifications: await notificationsFor(req.user.id), today, timezone: config.timezone, serverTime: now() });
   });
 
   async function verifyCatalog(task) {

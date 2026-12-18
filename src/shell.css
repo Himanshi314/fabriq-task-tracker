@@ -720,3 +720,9 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
   .sky-sun, .sky-cloud, .sky-stars i, .streak-chip svg, .sk { animation: none !important; }
   .sky-sun { transition: none; }
 }
+.welcome-panel.sky.slim h1 { margin: 0; font-size: 20px; color: #fff; }
+.welcome-panel.sky.slim .streak-chip { margin-top: 6px; }
+.company-board .board-title { margin: 0; font-size: 22px; color: #fff; }
+.board-half.static { cursor: default; }
+.board-half.static:hover { transform: none; }
+@media (min-width: 1000px) { .overview-page.compact .stat-tiles.member-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
