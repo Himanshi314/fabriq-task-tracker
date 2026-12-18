@@ -726,3 +726,7 @@ html[data-company="joint"] .topbar { box-shadow: none; background-image: linear-
 .board-half.static { cursor: default; }
 .board-half.static:hover { transform: none; }
 @media (min-width: 1000px) { .overview-page.compact .stat-tiles.member-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.po-live { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; }
+/* One even gap between every block on the dashboard. */
+.overview-page.compact > *:not(.workspace-footer) { margin-top: 0 !important; margin-bottom: 14px !important; }
+.overview-page.compact > .workspace-footer { margin-top: 24px !important; }
