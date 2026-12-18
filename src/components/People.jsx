@@ -12,13 +12,16 @@ const initials = (name) => name.split(/\s+/).filter(Boolean).map((part) => part[
 
 // The directory of everyone who has signed up: their contact details, who they report to, their projects and
 // how their tasks are going. Everyone can see it; only Super Admins manage accounts (onManage).
-export default function People({ onManage, onOpen }) {
+export default function People({ onManage, onOpen, search, onSearch }) {
   // Clicking someone opens their overview (only people with tasks, i.e. linked to a person).
   const nameOf = (person) => onOpen && person.ownerId ? <button className="person-open" onClick={() => onOpen(person.ownerId)} title={`Open ${person.name}’s overview`}>{person.name}</button> : person.name;
   const overviewOf = (person) => onOpen && person.ownerId ? <button className="overview-chip" onClick={() => onOpen(person.ownerId)} aria-label={`Overview of ${person.name}`} title={`See ${person.name}’s overview`}><Gauge size={12} />Overview</button> : null;
   const [people, setPeople] = useState(null);
   const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
+  // The top search bar and this page's own search are the same search.
+  const [ownQuery, setOwnQuery] = useState('');
+  const query = search ?? ownQuery;
+  const setQuery = onSearch ?? setOwnQuery;
   const [company, setCompany] = useState('');
   // Cards show everything about a person; the list fits everyone on one screen.
   const [view, setView] = useState(savedView);

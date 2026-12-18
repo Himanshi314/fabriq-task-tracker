@@ -230,6 +230,8 @@ test('password mismatch and incorrect current password recover, and old sessions
   await colleague.getByRole('button', { name: 'Change password', exact: true }).click();
   await colleague.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(colleague.getByRole('dialog')).toHaveCount(0);
+  // Choosing an option closes the account menu, so open it again.
+  await colleague.locator('.account-menu > summary').click();
   await colleague.getByRole('button', { name: 'Change password', exact: true }).click();
   await colleague.getByLabel('Current password').fill('Browser own permanent password 7!');
   await colleague.getByLabel('New password', { exact: true }).fill('Browser own second permanent password 7!');

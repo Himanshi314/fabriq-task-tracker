@@ -120,4 +120,17 @@ describe('BAU tasks', () => {
     assert.equal((await screen.tracker()).owners.find((item) => item.name === 'Ravi').displayOrder, 0);
     assert.equal((await screen.send('post', '/api/tasks', task({ title: 'From the screen' }))).status, 403);
   });
+
+  test('only the Super Admin changes someone\'s manager', async () => {
+    const users = (await admin.send('get', '/api/users')).body.users;
+    const target = users.find((item) => item.ownerId === people.Ravi.id);
+    assert.ok(target);
+    assert.equal((await ravi.send('put', `/api/users/${target.id}/manager`, { managerEmail: 'boss@example.com' })).status, 403);
+    assert.equal((await admin.send('put', `/api/users/${target.id}/manager`, { managerEmail: target.email })).status, 400);
+    assert.equal((await admin.send('put', `/api/users/${target.id}/manager`, { managerEmail: 'not-an-email' })).status, 400);
+    const saved = await admin.send('put', `/api/users/${target.id}/manager`, { managerEmail: 'Boss@Example.com' });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.user.managerEmail, 'boss@example.com');
+    assert.equal((await admin.send('put', `/api/users/${target.id}/manager`, { managerEmail: '' })).body.user.managerEmail, '');
+  });
 });

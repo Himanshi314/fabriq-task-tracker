@@ -117,3 +117,75 @@ test('lead roles, deleting a login and the directory list', async ({ page, brows
   await expect(page.locator('.person-group', { hasText: 'Omar handover task' }).locator('h3 .person-open').first()).toHaveText('Rhea Lead');
   expect(errors).toEqual([]);
 });
+
+// Testing-team review: search, menus closing, summary tiles, My Day filter, read-only manager.
+test('search stays on its page, menus close on an outside click, tiles and My Day filter the list', async ({ browser }) => {
+  const page = await signUp(browser, 'review.member@example.com', 'Review Member', async (form) => {
+    await form.getByLabel('Your manager’s email').fill('their.boss@example.com');
+  });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { today } = await (await page.request.get('/api/tracker')).json();
+
+  // A task due today, added from the top bar.
+  await page.getByRole('button', { name: 'New Task' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel('Task', { exact: true }).fill('Review the badge list');
+  await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Review Member (me)' });
+  await editor.getByLabel('Needed by').fill(today);
+  await editor.getByRole('button', { name: 'Save task', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  // Summary tiles show their tasks in the list.
+  await page.locator('.stat-tile').filter({ hasText: 'Due Today' }).click();
+  await expect(page.locator('.active-filters')).toContainText('Due today');
+  await expect(page.getByRole('button', { name: 'Review the badge list', exact: true })).toBeVisible();
+  await page.locator('.stat-tile').filter({ hasText: 'Overdue' }).click();
+  await expect(page.locator('.active-filters')).toContainText('Overdue');
+  await expect(page.getByRole('button', { name: 'Review the badge list', exact: true })).toHaveCount(0);
+  await page.locator('.stat-tile').filter({ hasText: 'Completed This Week' }).click();
+  await expect(page.getByRole('heading', { name: /^Completed Tasks/ })).toBeVisible();
+  await page.locator('.stat-tile').filter({ hasText: 'My Open Tasks' }).click();
+  await expect(page.locator('.active-filters')).toHaveCount(0);
+
+  // My Day filter.
+  await page.getByRole('button', { name: 'Pick Review the badge list for today' }).click();
+  await page.locator('.myday-filter').click();
+  await expect(page.locator('.active-filters')).toContainText('In my day');
+  await expect(page.getByRole('button', { name: 'Review the badge list', exact: true })).toBeVisible();
+  await page.locator('.myday-filter').click();
+
+  // The top search filters tasks on the dashboard…
+  await page.getByLabel('Quick search').fill('badge');
+  await expect(page.locator('.active-filters')).toContainText('Showing 1 of');
+  // …and the page you are on, without jumping to the dashboard.
+  await page.getByRole('button', { name: 'People Directory', exact: true }).locator('visible=true').first().click();
+  await page.getByLabel('Quick search').fill('Review');
+  await expect(page.getByLabel('Search people')).toHaveValue('Review');
+  await expect(page.getByRole('heading', { name: 'People Directory' })).toBeVisible();
+  await page.getByRole('button', { name: 'Projects & Owners', exact: true }).locator('visible=true').first().click();
+  await page.getByLabel('Quick search').fill('zzz');
+  await expect(page.getByLabel('Quick search')).toHaveValue('zzz');
+  await expect(page.getByRole('heading', { name: /^Good (morning|afternoon|evening)/ })).toHaveCount(0);
+
+  // The account menu and the bell close on a click elsewhere.
+  await page.locator('.account-menu > summary').click();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
+  await page.mouse.click(600, 600);
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeHidden();
+  await page.locator('.notification-menu > summary').click();
+  await expect(page.locator('.notification-dropdown')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.notification-dropdown')).toBeHidden();
+  await page.locator('.notification-menu > summary').click();
+  await page.mouse.click(600, 600);
+  await expect(page.locator('.notification-dropdown')).toBeHidden();
+
+  // The manager's email is read-only in My details.
+  await page.locator('.account-menu > summary').click();
+  await page.locator('.account-dropdown').getByRole('button', { name: 'My details' }).click();
+  const manager = page.getByRole('dialog').getByLabel('Your manager’s email');
+  await expect(manager).toHaveValue('their.boss@example.com');
+  await expect(manager).toHaveAttribute('readonly', '');
+  expect(errors).toEqual([]);
+});

@@ -52,7 +52,7 @@ test('search, owner/status filters, due-date alerts and empty results work toget
   await expect(title(blocked.title)).toBeVisible();
   await expect(title(missing.title)).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();
-  await page.getByRole('button', { name: /Overdue Tasks?/ }).click();
+  await page.locator('.attention-band').getByRole('button', { name: /Overdue Tasks?/ }).click();
   await expect(title(blocked.title)).toBeVisible();
   await expect(title('QA completed past-due task')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click();

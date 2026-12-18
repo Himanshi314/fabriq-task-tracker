@@ -45,7 +45,9 @@ export default function Profile({ user, onSaved, onCancel, onLogout }) {
       {<label>Company<select name="company" defaultValue={data.profile.company}>{COMPANIES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
     </div>
     {<>
-    <label>Your manager’s email<input name="managerEmail" type="email" defaultValue={data.profile.managerEmail} placeholder="The person you report to" maxLength={254} /><small>They’ll see your tasks and progress. It links up even if they haven’t joined yet.</small></label>
+    {first || !data.profile.managerEmail
+      ? <label>Your manager’s email<input name="managerEmail" type="email" defaultValue={data.profile.managerEmail} placeholder="The person you report to" maxLength={254} /><small>They’ll see your tasks and progress. It links up even if they haven’t joined yet.</small></label>
+      : <label>Your manager’s email<input name="managerEmail" type="email" value={data.profile.managerEmail} readOnly aria-readonly="true" /><small>Set when you joined. It can’t be changed here.</small></label>}
     <fieldset className="profile-projects"><legend>Your projects</legend>
       {data.projects.length ? <table><thead><tr><th>Project</th><th><FolderKanban size={13} /> I work on it</th><th><Crown size={13} /> I lead it as</th></tr></thead><tbody>{data.projects.map((project) => <tr key={project.id}>
         <td>{project.name}</td>

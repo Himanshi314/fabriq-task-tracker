@@ -202,6 +202,8 @@ export async function createApp(db, config) {
     await transaction(db, async () => {
       const user = await db.prepare('SELECT * FROM users WHERE id=? FOR UPDATE').get(req.user.id);
       if (!user?.active) fail(403, 'Your account is disabled.');
+      // Once set, the manager's email is read-only: it is given at sign-up and isn't changed from My details.
+      if (user.profile_done && user.manager_email) body.managerEmail = user.manager_email;
       // The Super Admin keeps only a name: it isn't a person tasks are given to.
       if (user.role === 'admin' && config.superAdminTasks === false) {
         await db.prepare('UPDATE users SET name=?,profile_done=1,updated_at=? WHERE id=?').run(body.name, now(), user.id);
@@ -1120,6 +1122,19 @@ export async function createApp(db, config) {
       return { moved };
     });
     res.json(result);
+  });
+  // Only the Super Admin changes someone's manager (people can't, once it's set at sign-up).
+  app.put('/api/users/:id/manager', requireAdmin, async (req, res) => {
+    const { managerEmail } = z.object({ managerEmail: z.union([z.email('Enter the manager’s work email.').trim().toLowerCase().max(254), z.literal('')]) }).strict().parse(req.body);
+    const user = await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
+    if (!user) fail(404, 'Account not found.');
+    if (user.role === 'display') fail(400, 'The office display has no manager.');
+    if (managerEmail && managerEmail === user.email.toLowerCase()) fail(400, 'Someone can’t be their own manager.');
+    await transaction(db, async () => {
+      await db.prepare('UPDATE users SET manager_email=?,updated_at=? WHERE id=?').run(managerEmail, now(), user.id);
+      await audit(db, req.user, 'changed manager', 'user', user.id, user.name, { managerEmail: user.manager_email || '' }, { managerEmail });
+    });
+    res.json({ user: publicUser(await db.prepare('SELECT * FROM users WHERE id=?').get(user.id)) });
   });
   app.post('/api/users/:id/password', requireAdmin, async (req, res) => {
     const { password } = z.object({ password: passwordSchema }).strict().parse(req.body);

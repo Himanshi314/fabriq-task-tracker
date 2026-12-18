@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, X, UsersRound, Activity, SlidersHorizontal, Copy, KeyRound, ShieldCheck, Trash2 } from 'lucide-react';
+import { Plus, X, UsersRound, Activity, SlidersHorizontal, Copy, KeyRound, ShieldCheck, Trash2, UserRoundCog } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { api } from '../api.js';
 import { ROLE_LABELS, statusLabel } from '../../shared/constants.js';
@@ -56,6 +56,7 @@ function UserAccess({ currentUser, owners, onRefresh, busy, setBusy, onToast, li
   const [password, setPassword] = useState(temporaryPassword);
   const [credentials, setCredentials] = useState(null);
   const [resetting, setResetting] = useState(null);
+  const [managing, setManaging] = useState(null);
   // Deleting a login: type its email to confirm, and choose who takes over its tasks and projects.
   const [deleting, setDeleting] = useState(null);
   async function remove(event) {
@@ -105,7 +106,8 @@ function UserAccess({ currentUser, owners, onRefresh, busy, setBusy, onToast, li
       <div className="form-actions"><button className="button small" type="button" onClick={() => setDeleting(null)} disabled={busy}>Cancel</button><button className="button small danger" disabled={busy}>{busy ? 'Deleting…' : 'Delete Login'}</button></div>
     </form>}
     {!users ? <p className="muted">Loading accounts…</p> : <div className="user-list">{users.map((user) => <div className={`user-row ${user.active ? '' : 'disabled-user'}`} key={user.id}><div className="user-info"><strong>{user.name}{user.id === currentUser.id && <small> You</small>}</strong><span>{user.email}</span>{!user.active && <span className="disabled-tag">Disabled</span>}</div><span className={`company-tag ${user.company}`} title="Chosen by the person when they sign in">{user.company === 'mtv' ? 'MTV' : 'fabrIQ'}</span><select aria-label={`Access for ${user.name}`} value={user.role} disabled={busy || user.id === currentUser.id || (limited && user.role === 'admin')} title={limited && user.role === 'admin' ? 'Only Super Admins change Super Admin access' : undefined} onChange={(event) => update(user, { role: event.target.value })}>{roleOptions.map(([value, label]) => <option key={value} value={value} disabled={limited && value === 'admin' && user.role !== 'admin'}>{label}</option>)}</select>{limited ? null : user.role === 'assignee' ? <select className="owner-link" aria-label={`Tasks assigned to for ${user.name}`} title="Sees and updates tasks assigned to this name" value={user.ownerId} disabled={busy} onChange={(event) => update(user, { ownerId: event.target.value })}>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
-        : <select className="owner-link" aria-label={`Person for ${user.name}`} title="Their own tasks, and the projects they can lead" value={user.ownerId} disabled={busy} onChange={(event) => update(user, { ownerId: event.target.value })}><option value="">Not linked</option>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}{!limited && <><button className="icon-button" aria-label={`Reset password for ${user.name}`} title="Reset password" onClick={() => reset(user)} disabled={busy || user.id === currentUser.id}><KeyRound size={16} /></button><button className="button small" onClick={() => update(user, { active: !user.active })} disabled={busy || user.id === currentUser.id}>{user.active ? 'Disable' : 'Enable'}</button><button className="icon-button danger-icon" aria-label={`Delete login ${user.email}`} title="Delete login" onClick={() => { setDeleting(user); setCredentials(null); }} disabled={busy || user.id === currentUser.id}><Trash2 size={16} /></button></>}</div>)}</div>}
+        : <select className="owner-link" aria-label={`Person for ${user.name}`} title="Their own tasks, and the projects they can lead" value={user.ownerId} disabled={busy} onChange={(event) => update(user, { ownerId: event.target.value })}><option value="">Not linked</option>{owners.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>}{!limited && <>{user.role !== 'display' && <button className="icon-button" aria-label={`Change manager for ${user.name}`} data-tip={user.managerEmail ? `Manager: ${user.managerEmail}` : 'Set their manager'} onClick={() => { setError(''); setManaging(user); }} disabled={busy}><UserRoundCog size={16} /></button>}<button className="icon-button" aria-label={`Reset password for ${user.name}`} title="Reset password" onClick={() => reset(user)} disabled={busy || user.id === currentUser.id}><KeyRound size={16} /></button><button className="button small" onClick={() => update(user, { active: !user.active })} disabled={busy || user.id === currentUser.id}>{user.active ? 'Disable' : 'Enable'}</button><button className="icon-button danger-icon" aria-label={`Delete login ${user.email}`} title="Delete login" onClick={() => { setDeleting(user); setCredentials(null); }} disabled={busy || user.id === currentUser.id}><Trash2 size={16} /></button></>}</div>)}</div>}
+    {managing && <ManagerEmail user={managing} onClose={() => setManaging(null)} onSaved={async () => { setManaging(null); await Promise.all([load(), onRefresh()]); onToast('Manager updated.'); }} />}
     {resetting && <ResetPassword user={resetting} onDone={() => load().catch(() => {})} onToast={onToast} onClose={() => setResetting(null)} />}<p className="settings-note">New accounts start with a temporary password. Changing access, an assignee’s linked name or disabling an account signs out its existing sessions.</p>
   </div>;
 }
@@ -138,6 +140,26 @@ function AuditDetails({ entry }) {
 
 // The Super Admin creates a temporary password for someone who can't sign in. Works without email: share it
 // privately, and they choose their own password straight after signing in with it.
+// The Super Admin fixes someone's manager. People can't change it themselves once it's set.
+function ManagerEmail({ user, onClose, onSaved }) {
+  const [value, setValue] = useState(user.managerEmail || '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try { await api(`/users/${user.id}/manager`, { method: 'PUT', body: { managerEmail: value.trim() } }); await onSaved(); }
+    catch (failure) { setError(failure.message); setBusy(false); }
+  }
+  return <Modal title="Change manager" subtitle={`${user.name} · ${user.email}`} onClose={onClose} busy={busy}>
+    <form className="task-form" onSubmit={save}>
+      <label className="full">Manager’s email<input type="email" aria-label="Manager’s email" value={value} onChange={(event) => setValue(event.target.value)} placeholder="The person they report to" maxLength={254} autoFocus /><small>Their manager sees their tasks and progress. Leave it empty for no manager.</small></label>
+      {error && <p className="form-error full" role="alert">{error}</p>}
+      <div className="form-actions full"><button className="button" type="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save manager'}</button></div>
+    </form>
+  </Modal>;
+}
+
 function ResetPassword({ user, onDone, onToast, onClose }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
