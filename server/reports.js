@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
-import { STATUSES, summarize } from '../shared/constants.js';
+import { STATUSES, statusLabel, summarize } from '../shared/constants.js';
 
 export function csvCell(value) {
   let text = String(value ?? '');
@@ -13,8 +13,8 @@ export function csvCell(value) {
 const answerText = (name, acceptance, reason) => !name ? '' : acceptance === 'declined' ? `${name}: declined${reason ? ` (${reason})` : ''}` : acceptance === 'pending' ? `${name}: waiting to accept` : `${name}: accepted`;
 const answers = (task) => [answerText(task.owner, task.acceptance, task.declineReason), ...(task.partners || []).map((p) => answerText(p.name, p.acceptance, p.declineReason))].filter(Boolean).join('; ');
 export function createCsv(tasks, today) {
-  const header = ['S.no', 'Department', 'Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Shared with', 'Answers & reasons', 'Times date moved', 'Last updated', 'Updated by'];
-  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, task.status, task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, (task.partners || []).map((p) => p.name).join(', '), answers(task), task.dueChanges || 0, task.updatedAt, task.updatedBy]);
+  const header = ['S.no', 'Department', 'Project', 'Task', 'Status', 'Priority', 'Assigned to', 'Assigned by', 'Assigned on', 'Due date', 'Days left', 'Notes', 'Shared with', 'Answers & reasons', 'Times date moved', 'Last updated', 'Updated by', 'Completed on'];
+  const rows = tasks.map((task, i) => [i + 1, task.department, task.workstream, task.title, statusLabel(task.status), task.priority, task.owner, task.assignedBy, task.assigned, task.due, task.status !== 'Done' && task.due ? Math.round((Date.parse(task.due) - Date.parse(today)) / 86400000) : '', task.notes, (task.partners || []).map((p) => p.name).join(', '), answers(task), task.dueChanges || 0, task.updatedAt, task.updatedBy, task.status === 'Done' ? task.completedAt || '' : '']);
   return '\uFEFF' + [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
 }
 
@@ -45,7 +45,7 @@ export function createPdf(tasks, departments, today, scope) {
   let x = margin;
   for (const status of STATUSES) {
     doc.setTextColor(...colors[status]);
-    doc.text(`${status}: ${summary.counts[status]}`, x, 145);
+    doc.text(`${statusLabel(status)}: ${summary.counts[status]}`, x, 145);
     x += 150;
   }
   const table = (options) => autoTable(doc, {
@@ -58,7 +58,7 @@ export function createPdf(tasks, departments, today, scope) {
   });
   table({
     startY: 163,
-    head: [['Department', 'Total', 'Not started', 'In progress', 'Blocked', 'Dependent on others', 'Done', 'Completion', 'Overdue']],
+    head: [['Department', 'Total', ...STATUSES.map(statusLabel), 'Completion', 'Overdue']],
     body: departments.map((department) => {
       const s = summarize(tasks.filter((task) => task.departmentId === department.id), today);
       return [department.name, s.total, s.counts['Not started'], s.counts['In progress'], s.counts.Blocked, s.counts['Dependent on others'], s.done, `${s.percent}%`, s.overdue];

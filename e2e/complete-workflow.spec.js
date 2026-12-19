@@ -58,7 +58,7 @@ test('every task field, status and priority saves and reloads through the UI', a
   // Marking it done moves it out of the active list and into the Done folder.
   const folders = page.getByRole('group', { name: 'Task folders' });
   await page.getByLabel(`Status for ${title}`).selectOption('Done');
-  await expect(page.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(page.getByRole('status')).toContainText('Task moved to Completed.');
   await expect(page.getByLabel(`Status for ${title}`)).toHaveCount(0);
   await folders.getByRole('button', { name: /^Completed/ }).click();
   await expect(page.getByRole('heading', { name: /^Completed Tasks/ })).toBeVisible();

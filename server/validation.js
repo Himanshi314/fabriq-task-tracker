@@ -40,7 +40,7 @@ export const bauDoneSchema = z.object({ done: z.boolean() }).strict();
 export const declineSchema = z.object({ reason: z.string().trim().min(3, 'Say why you can’t take this on.').max(500), version: versionSchema }).strict();
 export const dueChangeSchema = z.object({ due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose the new date.'), dueTime: time.default(''), reason: z.string().trim().min(3, 'Say why the date is moving.').max(500), version: versionSchema }).strict();
 // Assignees can only report progress on their own tasks.
-export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true, partners: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
+export const assigneePatchSchema = taskSchema.pick({ status: true, notes: true, partners: true, assigned: true, due: true }).partial().extend({ version: versionSchema, dueReason: z.string().trim().max(500).optional() }).strict();
 // 'joint' is the company-neutral Super Admin sign-in; only admin accounts may use it.
 export const loginSchema = z.object({ email: z.email().trim().toLowerCase().max(254), password: z.string().min(1).max(128), company: z.enum([...COMPANIES, 'joint'], { error: 'Choose your company.' }) }).strict();
 export const passwordSchema = z.string().superRefine((value, ctx) => { const problem = passwordProblem(value); if (problem) ctx.addIssue({ code: 'custom', message: problem }); });

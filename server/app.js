@@ -460,6 +460,8 @@ export async function createApp(db, config) {
       if (!manager && before.archivedAt) fail(404, 'Task not found.');
       const schema = manager ? patchTaskSchema : asker ? requesterPatchSchema.extend({ status: taskSchema.shape.status.optional() }) : assigneePatchSchema;
       const { version, dueReason, ...patch } = schema.parse(req.body);
+      // Doing a task lets you fill in dates it never had, to finish it; moving a date that's set goes through its own step.
+      if (schema === assigneePatchSchema && (patch.assigned !== undefined || patch.due !== undefined) && (patch.status !== 'Done' || (before.assigned && patch.assigned !== undefined && patch.assigned !== before.assigned) || (before.due && patch.due !== undefined && patch.due !== before.due))) fail(400, 'You can only add missing dates when you complete this task.');
       // A partial update (e.g. only the status) leaves the people sharing the task alone.
       if (req.body?.partners === undefined) delete patch.partners;
       if (req.body?.repeat === undefined) delete patch.repeat;
@@ -471,7 +473,7 @@ export async function createApp(db, config) {
       if (!manager && patch.status !== undefined && patch.status !== before.status && answer !== 'accepted' && !(asker && mine)) fail(409, answer === 'pending' ? 'Accept this task before updating its status.' : 'This task was declined. Accept it before updating its status.');
       const was = { ...before, partners: before.partners.map((p) => p.ownerId) };
       const next = taskSchema.parse(Object.fromEntries(Object.keys(taskSchema.shape).map((key) => [key, patch[key] ?? was[key]])));
-      if (next.status === WAITING && before.status !== WAITING && !await db.prepare('SELECT id FROM task_dependencies WHERE task_id=? AND resolved_at IS NULL').get(before.id)) fail(400, 'Add who this task is waiting on, and it becomes “Dependent on others” by itself.');
+      if (next.status === WAITING && before.status !== WAITING && !await db.prepare('SELECT id FROM task_dependencies WHERE task_id=? AND resolved_at IS NULL').get(before.id)) fail(400, 'Add who this task is waiting on, and it becomes “Awaiting Dependencies” by itself.');
       // Moving a task to another project: leads may only move it into projects they also lead.
       // A subtask stays in its main task's project.
       const project = before.parentId ? (before.projectId ? { id: before.projectId, name: before.workstream } : null) : await projectFor(who, next.workstream, { create: who.staff });
@@ -491,6 +493,7 @@ export async function createApp(db, config) {
       const acceptance = reassigned ? acceptanceFor(who, next.ownerId) : before.acceptance;
       // Once someone has committed to a date, it only moves with a reason, and every move is counted.
       const committed = before.acceptance === 'accepted' && !reassigned && before.due && next.due !== before.due;
+      if (committed && !next.due && !next.repeat) fail(400, 'A due date can’t be removed once it’s set. Choose a new date instead.');
       if (committed && !dueReason) fail(400, 'Give a reason for changing the committed date.');
       if (next.repeat && before.parentId) fail(400, 'A subtask can’t be BAU. Make it its own task.');
       await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned_by=?,assigned=?,due=?,notes=?,
@@ -498,7 +501,7 @@ export async function createApp(db, config) {
         acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, next.repeat || '', next.status === 'Done' ? (before.status === 'Done' ? before.completedAt || now() : now()) : null, req.params.id);
       if (committed) {
         await recordDueChange(req, before, next.due, before.dueTime, dueReason);
-        await notifyReason(req, before, { kind: 'date', message: `${req.user.name} moved the date of “${next.title}” to ${niceDate(next.due)}`, reason: dueReason });
+        await notifyReason(req, before, { kind: 'date', message: next.due ? `${req.user.name} moved the date of “${next.title}” to ${niceDate(next.due)}` : `${req.user.name} made “${next.title}” a BAU task, so it has no due date`, reason: dueReason });
       }
       if (patch.partners !== undefined || reassigned) await setPartners(req, before.id, next.ownerId, next.partners);
       if (next.status === WAITING && before.status !== WAITING) await db.prepare('UPDATE tasks SET status_before_wait=? WHERE id=?').run(before.status, before.id);
@@ -549,6 +552,11 @@ export async function createApp(db, config) {
         await touch(req, task.id);
       }
       await audit(db, req.user, part.owner ? 'accepted' : 'accepted (shared task)', 'task', task.id, task.title, task, await getTask(db, task.id));
+      // Whoever asked hears back in their bell, and sees it when the date is later than they asked for.
+      if (task.assignedById && task.assignedById !== req.user.id) {
+        const late = task.due && due > task.due ? ` (you asked for ${niceDate(task.due)})` : '';
+        await db.prepare('INSERT INTO notifications (id,user_id,task_id,kind,message,reason,created_at) VALUES (?,?,?,?,?,?,?)').run(randomUUID(), task.assignedById, task.id, 'accepted', `${req.user.name} accepted “${task.title}”${due ? ` and will finish by ${niceDate(due)}${late}` : ''}`, '', now());
+      }
     });
     res.json({ task: await getTask(db, req.params.id) });
   });
@@ -1018,8 +1026,9 @@ export async function createApp(db, config) {
     const members = await db.prepare('SELECT pm.owner_id, p.name FROM project_members pm JOIN projects p ON p.id=pm.project_id ORDER BY lower(p.name)').all();
     const leads = await db.prepare("SELECT pl.owner_id, p.name, coalesce(r.name, 'Owner') AS role FROM project_leads pl JOIN projects p ON p.id=pl.project_id LEFT JOIN lead_roles r ON r.id=pl.role_id ORDER BY lower(p.name)").all();
     // Each task counts for the person it's given to and anyone sharing it.
-    const tasks = await db.prepare(`SELECT t.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM tasks t WHERE t.archived_at IS NULL AND t.owner_id IS NOT NULL
-      UNION ALL SELECT tp.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM task_partners tp JOIN tasks t ON t.id=tp.task_id WHERE t.archived_at IS NULL`).all();
+    // BAU never finishes, so it's left out, as on the dashboard.
+    const tasks = await db.prepare(`SELECT t.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM tasks t WHERE t.archived_at IS NULL AND coalesce(t.repeat,'')='' AND t.owner_id IS NOT NULL
+      UNION ALL SELECT tp.owner_id, t.status, t.due, t.assigned, t.created_at, t.parked_at FROM task_partners tp JOIN tasks t ON t.id=tp.task_id WHERE t.archived_at IS NULL AND coalesce(t.repeat,'')=''`).all();
     const today = todayIn(config.timezone);
     // The office display is a screen, not a person, so it isn't listed.
     res.json({ people: users.filter((u) => u.role !== 'display').map((u) => {
@@ -1032,7 +1041,7 @@ export async function createApp(db, config) {
         working: members.filter((m) => u.owner_id && m.owner_id === u.owner_id).map((m) => m.name),
         leading: leads.filter((l) => u.owner_id && l.owner_id === u.owner_id).map((l) => l.name),
         leadRoles: leads.filter((l) => u.owner_id && l.owner_id === u.owner_id).map((l) => ({ project: l.name, role: l.role })),
-        tasks: { total: mine.length, done: mine.filter((t) => t.status === 'Done').length, overdue: mine.filter((t) => t.status !== 'Done' && !t.parked_at && t.due && t.due < today).length, parked: mine.filter((t) => t.parked_at && t.status !== 'Done').length, ...aging(mine, today) },
+        tasks: { total: mine.filter((t) => !t.parked_at || t.status === 'Done').length, done: mine.filter((t) => t.status === 'Done').length, overdue: mine.filter((t) => t.status !== 'Done' && !t.parked_at && t.due && t.due < today).length, parked: mine.filter((t) => t.parked_at && t.status !== 'Done').length, ...aging(mine, today) },
       };
     }) });
   });
@@ -1136,6 +1145,14 @@ export async function createApp(db, config) {
     if (!user) fail(404, 'Account not found.');
     if (user.role === 'display') fail(400, 'The office display has no manager.');
     if (managerEmail && managerEmail === user.email.toLowerCase()) fail(400, 'Someone can’t be their own manager.');
+    // Nobody can end up above themselves, directly or through the people in between.
+    const seen = new Set();
+    for (let email = managerEmail; email && !seen.has(email);) {
+      seen.add(email);
+      const above = await db.prepare('SELECT name,manager_email FROM users WHERE lower(email)=?').get(email);
+      email = (above?.manager_email || '').toLowerCase();
+      if (email === user.email.toLowerCase()) fail(400, `${above.name} already reports to ${user.name}. Change ${above.name}’s manager first.`);
+    }
     await transaction(db, async () => {
       await db.prepare('UPDATE users SET manager_email=?,updated_at=? WHERE id=?').run(managerEmail, now(), user.id);
       await audit(db, req.user, 'changed manager', 'user', user.id, user.name, { managerEmail: user.manager_email || '' }, { managerEmail });

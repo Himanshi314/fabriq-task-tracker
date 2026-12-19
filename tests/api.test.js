@@ -143,7 +143,7 @@ describe('Shared task tracker API', { concurrency: false }, () => {
     assert.equal((await admin.get('/api/tracker')).body.tasks.find((task) => task.id === moved.id).assignedBy, 'Second Admin');
     const csv = (await admin.get('/api/reports/csv')).text;
     assert.match(csv, /"Assigned to","Assigned by","Assigned on"/);
-    assert.match(csv, /"Assignment trail","Not started","Medium","Meera","Second Admin"/);
+    assert.match(csv, /"Assignment trail","Not Started","Medium","Meera","Second Admin"/);
     const cleared = (await write(admin, 'patch', `/api/tasks/${moved.id}`, adminCsrf, { version: 4, ownerId: '' })).body.task;
     assert.equal(cleared.assignedBy, '');
     const created = (await write(admin, 'post', '/api/tasks', adminCsrf, { ...draft, ownerId: owner.id })).body.task;

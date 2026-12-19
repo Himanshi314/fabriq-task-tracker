@@ -145,6 +145,32 @@ export function TaskDetails({ task, onRestore, onClose, children }) {
 }
 
 // Assignees report progress on their own tasks: status and notes only.
+// The dates a task still lacks, to send along when it's completed.
+const missingDates = (task, dates) => ({ ...(task.assigned ? {} : { assigned: dates.assigned }), ...(task.due ? {} : { due: dates.due }) });
+
+// Completing a task that has no dates yet: ask for them and finish it in one step.
+export function FinishTask({ task, today, onSave, onClose }) {
+  const [dates, setDates] = useState({ assigned: task.due && task.due < today ? task.due : today, due: task.assigned > today ? task.assigned : today });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (key) => (event) => setDates((previous) => ({ ...previous, [key]: event.target.value }));
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true); setError('');
+    try { await onSave(task.id, { status: 'Done', ...missingDates(task, dates), version: task.version }); onClose(); }
+    catch (error) { setError(error.message); setBusy(false); }
+  }
+  return <Modal title="Complete this task" subtitle={task.title} onClose={onClose} busy={busy}>
+    <form className="task-form finish-form" onSubmit={submit}>
+      <p className="muted full">A completed task needs a start and a due date. Check them and you’re done.</p>
+      {!task.assigned && <label>Start date<input type="date" aria-label="Start date" value={dates.assigned} max={task.due || undefined} onChange={set('assigned')} required autoFocus /></label>}
+      {!task.due && <label>Due date<input type="date" aria-label="Due date" value={dates.due} min={task.assigned || dates.assigned || undefined} onChange={set('due')} required /></label>}
+      {error && <p className="form-error full" role="alert">{error}</p>}
+      <div className="form-actions full"><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Mark completed'}</button></div>
+    </form>
+  </Modal>;
+}
+
 export function UpdateTask({ task, onSave, onClose, onReload }) {
   const [form, setForm] = useState({ status: task.status, notes: task.notes });
   const [start, setStart] = useState({ status: task.status, notes: task.notes });
@@ -153,11 +179,13 @@ export function UpdateTask({ task, onSave, onClose, onReload }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState(false);
+  const [dates, setDates] = useState({ assigned: '', due: '' });
+  const needsDates = form.status === 'Done' && current.status !== 'Done' && !current.repeat && (!current.assigned || !current.due);
   const change = (event) => setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }));
   async function submit(event) {
     event.preventDefault();
     setBusy(true); setError('');
-    try { await onSave(current.id, { ...form, version: current.version }); onClose(); }
+    try { await onSave(current.id, { ...form, ...(needsDates ? missingDates(current, dates) : {}), version: current.version }); onClose(); }
     catch (error) { setError(error.message); if (error.status === 409) setConflict(true); }
     finally { setBusy(false); }
   }
@@ -174,10 +202,11 @@ export function UpdateTask({ task, onSave, onClose, onReload }) {
     <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><Assignment task={current} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
     <form className="task-form update-task-form" onSubmit={submit}>
       <label className="full">Status<select name="status" aria-label="Status" value={form.status} onChange={change} autoFocus>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>
-      {!task && !parent && form.status !== 'Done' && <label className="park-field full"><input type="checkbox" checked={park} onChange={(event) => setPark(event.target.checked)} /><span>Park for later<small>It goes straight to Parked for Later, out of today’s list and the counts, until you bring it back.</small></span></label>}
-      <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything HR should know?" /></label>
+      {needsDates && !current.assigned && <label>Start date<input type="date" aria-label="Start date" value={dates.assigned} onChange={(event) => setDates((previous) => ({ ...previous, assigned: event.target.value }))} required /></label>}
+      {needsDates && !current.due && <label>Due date<input type="date" aria-label="Due date" min={dates.assigned || current.assigned || undefined} value={dates.due} onChange={(event) => setDates((previous) => ({ ...previous, due: event.target.value }))} required /></label>}
+      <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything the others should know?" /></label>
       {error && <div className="form-error full" role="alert">{error}{conflict && <button className="button small" type="button" disabled={busy} onClick={reload}>Load latest task</button>}</div>}
-      <div className="form-actions full"><span className="muted">HR sees your update right away.</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : 'Save update'}</button></div>
+      <div className="form-actions full"><span className="muted">Everyone on this task sees your update right away.</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : 'Save update'}</button></div>
     </form>
   </Modal>;
 }

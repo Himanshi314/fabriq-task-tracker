@@ -66,7 +66,9 @@ test('the Super Admin gives an urgent task; each person answers in their own tim
   assert.equal(declined.status, 200, JSON.stringify(declined.body));
   assert.deepEqual([declined.body.task.partners[0].acceptance, declined.body.task.partners[0].declineReason], ['declined', 'Travelling to site all week']);
   const bossBell = await admin.get('/api/notifications');
-  assert.equal(bossBell.unread, 1);
+  // Arjun accepting is in the bell too.
+  assert.equal(bossBell.unread, 2);
+  assert.match(bossBell.items[1].message, /Arjun accepted “Urgent vendor call” and will finish by 22 Dec 2026$/);
   assert.match(bossBell.items[0].message, /Priya declined “Urgent vendor call”/);
   assert.equal(bossBell.items[0].reason, 'Travelling to site all week');
   assert.equal((await maya.get('/api/notifications')).unread, 1);

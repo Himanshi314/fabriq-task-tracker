@@ -299,7 +299,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   await expect(folder('Completed', 0)).toBeVisible();
 
   await page.getByLabel(`Status for ${first.title}`).selectOption('Done');
-  await expect(page.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(page.getByRole('status')).toContainText('Task moved to Completed.');
   await expect(page.locator('.confetti span')).toHaveCount(26);
   await expect(page.locator('.confetti')).toHaveCount(0, { timeout: 3000 });
   await expect(title(first)).toHaveCount(0);
@@ -344,7 +344,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
   await page.getByLabel(`Status for ${second.title}`).selectOption('Done');
   await expect(page.getByRole('heading', { name: 'All done here.' })).toBeVisible();
   await expect(summary).toContainText('All 2 Tasks Completed');
-  await page.getByRole('button', { name: 'View done tasks', exact: true }).click();
+  await page.getByRole('button', { name: 'View completed tasks', exact: true }).click();
   await expect(title(first)).toBeVisible();
   await expect(title(second)).toBeVisible();
 
@@ -354,7 +354,7 @@ test('done tasks move to the Done folder, still count towards progress, and retu
 
   // Archiving and restoring a finished task keeps it in Done.
   await page.getByRole('button', { name: `Archive ${second.title}`, exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Nothing done yet.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing completed yet.' })).toBeVisible();
   await folder('Archived', 1).click();
   await page.getByRole('button', { name: `Restore ${second.title}`, exact: true }).click();
   await expect(page.getByRole('status')).toContainText('Task restored to Done.');

@@ -212,11 +212,6 @@ html[data-company] .progress-track { background: var(--brand-line); }
 .dependency-chip em { font-style: normal; opacity: .75; }
 .dependency-chip:hover { border-color: #e2b766; }
 .dependency-add { border: 1px dashed #cfd5db; background: transparent; color: #7c858e; }
-/* With a mouse, the add button shows on the row being pointed at; on touch screens it is always there. */
-@media (hover: hover) {
-  .dependency-add { opacity: 0; transition: opacity .15s; }
-  .task-row:hover .dependency-add, .dependency-add:focus-visible { opacity: 1; }
-}
 .dependency-add:hover { color: var(--brand, var(--green)); border-color: var(--brand, var(--green)); }
 .dependency-none { font-size: 11.5px; color: #a3aab1; }
 button.dependency-none { border: 0; background: transparent; padding-left: 0; text-decoration: underline dotted; }

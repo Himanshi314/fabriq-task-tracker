@@ -410,14 +410,14 @@ export function mapTask(t) {
     repeat: t.repeat || '',
   };
 }
-const DEPENDENCY_SELECT = `SELECT dp.*, t.title AS task_title, t.owner_id AS task_owner_id, tow.name AS task_owner_name,
+const DEPENDENCY_SELECT = `SELECT dp.*, t.title AS task_title, (t.status='Done' OR t.archived_at IS NOT NULL) AS task_closed, t.owner_id AS task_owner_id, tow.name AS task_owner_name,
     w.name AS waiting_on_name, c.name AS created_by_name, r.name AS resolved_by_name
   FROM task_dependencies dp JOIN tasks t ON t.id=dp.task_id JOIN owners w ON w.id=dp.waiting_on
   LEFT JOIN owners tow ON tow.id=t.owner_id LEFT JOIN users c ON c.id=dp.created_by LEFT JOIN users r ON r.id=dp.resolved_by`;
 
 export function mapDependency(d) {
   return {
-    id: d.id, taskId: d.task_id, taskTitle: d.task_title, taskOwnerId: d.task_owner_id || '', taskOwner: d.task_owner_name || '',
+    id: d.id, taskId: d.task_id, taskTitle: d.task_title, taskOwnerId: d.task_owner_id || '', taskOwner: d.task_owner_name || '', taskClosed: Boolean(d.task_closed),
     waitingOnId: d.waiting_on, waitingOn: d.waiting_on_name, reason: d.reason,
     createdBy: d.created_by_name || '', createdAt: d.created_at,
     resolvedAt: d.resolved_at || '', resolvedBy: d.resolved_at ? d.resolved_by_name || '' : '', resolution: d.resolution,

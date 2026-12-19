@@ -89,7 +89,7 @@ test('an assignee sees only their tasks and can mark them done', async ({ page, 
   await assignee.screenshot({ path: 'test-results/assignee-update.png' });
   await update.getByRole('button', { name: 'Save update' }).click();
   await expect(update).toHaveCount(0);
-  await expect(assignee.getByRole('status')).toContainText('Task moved to Done.');
+  await expect(assignee.getByRole('status')).toContainText('Task moved to Completed.');
   await expect(assignee.getByLabel('Status for Collect Meera ID card')).toHaveCount(0);
   const assigneeFolders = assignee.getByRole('group', { name: 'Task folders' });
   await expect(assigneeFolders.getByRole('button', { name: /^Archived/ })).toHaveCount(0);

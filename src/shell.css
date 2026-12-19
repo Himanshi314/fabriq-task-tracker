@@ -845,3 +845,49 @@ button.stat-tile.selected { border-color: #4b6fa8; box-shadow: 0 0 0 1px #4b6fa8
 .task-form .park-field input { width: 16px; height: 16px; margin-top: 3px; flex: none; }
 .task-form .park-field span { display: flex; flex-direction: column; gap: 2px; }
 .detail-item.completed-on { color: #2f7a3e; }
+
+/* Summary tiles: number beside the icon, name underneath, at the same spot on every tile. */
+@media (min-width: 1000px) {
+  .overview-page.compact .member-tiles .stat-tile { grid-template-columns: 28px minmax(0, 1fr); align-content: start; }
+  .overview-page.compact .member-tiles .stat-tile > span:last-child { grid-column: 1 / -1; }
+}
+.link-button.my-day-more { font-size: 12.5px; font-weight: 550; }
+
+/* Matches waiting in the other folders. */
+.search-elsewhere { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 9px 12px; border-radius: 10px; background: var(--canvas, #eef1f4); color: var(--ink-soft); font-size: 12.5px; }
+.search-elsewhere button { border: 1px solid #cfd8e1; background: #fff; color: var(--brand, #1b3c30); border-radius: 999px; padding: 4px 11px; font: inherit; font-weight: 600; cursor: pointer; }
+.search-elsewhere button:hover { border-color: currentColor; }
+
+.account-dropdown button.mobile-only { display: none; }
+@media (max-width: 900px), (max-height: 520px) and (max-width: 960px) {
+  .account-dropdown button.mobile-only { display: flex; }
+  .topbar .topbar-inner { flex-wrap: wrap; row-gap: 10px; }
+  .topbar .topbar-search { display: flex; order: 5; flex: 1 0 100%; max-width: none; }
+}
+
+/* On phones your tasks come before the charts, and each row stays short. */
+@media (max-width: 560px) {
+  .overview-page.compact.tasks-first:not([hidden]) { display: flex; flex-direction: column; }
+  .overview-page.compact.tasks-first > * { order: 1; min-width: 0; }
+  .overview-page.compact.tasks-first > .overview-row { display: contents; }
+  .overview-page.compact.tasks-first .stat-tiles { order: 1; margin-bottom: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .overview-page.compact.tasks-first .stat-tile { padding: 12px 14px; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px 10px; align-items: center; align-content: start; }
+  .overview-page.compact.tasks-first .stat-tile .stat-icon { margin: 0; width: 28px; height: 28px; }
+  .overview-page.compact.tasks-first .stat-tile strong { font-size: 22px; }
+  .overview-page.compact.tasks-first .stat-tile > span:last-child { grid-column: 1 / -1; font-size: 12.5px; }
+  .overview-page.compact.tasks-first .week-card, .overview-page.compact.tasks-first > .dashboard, .overview-page.compact.tasks-first > .aging-card { order: 3; }
+  .overview-page.compact.tasks-first .week-card { margin-bottom: 14px; }
+  .overview-page.compact.tasks-first > .task-section { order: 2; }
+  .overview-page.compact.tasks-first > .workspace-footer { order: 4; }
+  .task-row .task-actions { grid-column: 1 / -1; grid-row: auto; flex-direction: row; justify-content: flex-start; }
+  .task-row .task-copy { grid-column: 1 / -1; }
+  .task-row .task-due { grid-column: 1; }
+  .task-row .task-deps { grid-column: 2; grid-row: 3; justify-content: flex-end; }
+  .task-row, .task-row.with-archive, .task-groups.by-person .task-row, .task-groups.by-person .task-row.with-archive { grid-template-columns: minmax(0, 1fr) 140px; gap: 8px 10px; }
+  .task-row .status-select, .task-row .status-label { font-size: 14px; }
+}
+
+/* The box around the search shows the focus, so the input inside doesn't draw a second one. */
+.task-toolbar .search-field input:focus, .task-toolbar .search-field input:focus-visible { outline: none !important; box-shadow: none !important; }
+.task-toolbar .search-field:focus-within { border-color: var(--brand, #1b3c30); box-shadow: 0 0 0 3px #0b3a7a1f; }
+@media (max-width: 560px) { .task-toolbar > .button { flex: 1 1 calc(50% - 8px); min-width: 0; width: auto; } }

@@ -138,7 +138,7 @@
   100% { opacity: 0; transform: translate(var(--x), calc(var(--y) + 140px)) rotate(var(--r)); }
 }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
-.empty-state.all-done { border-style: solid; border-color: #dfe8d3; background: #f6f9f0; }
+.empty-state.all-done { border-style: solid; border-color: var(--border); background: #fff; }
 .empty-state.all-done > svg { color: #759653; }
 
 /* Installed on a phone, the tracker runs edge to edge. Keep content clear of notches, the
