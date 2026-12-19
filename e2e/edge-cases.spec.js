@@ -19,7 +19,7 @@ async function addTask(page, patch = {}) {
   const response = await write(page, 'POST', '/tasks', {
     title: 'QA task', departmentId: tracker.departments.find((item) => item.name === 'HR').id,
     workstream: 'Local QA', status: 'Not started', priority: 'Medium', ownerId: tracker.owners.find((item) => item.name === 'Shashi').id,
-    assigned: '', due: '', notes: '', ...patch,
+    assigned: patch.status === 'Done' ? '2026-01-05' : '', due: patch.status === 'Done' ? '2026-01-09' : '', notes: '', ...patch,
   });
   expect(response.status()).toBe(201);
   return (await response.json()).task;
@@ -287,8 +287,8 @@ test('archiving moves a task to the Archived folder, keeps who assigned it, and 
 test('done tasks move to the Done folder, still count towards progress, and return when reopened', async ({ page }) => {
   await signIn(page);
   const department = (await (await write(page, 'POST', '/departments', { name: 'QA Done folder' })).json()).item;
-  const first = await addTask(page, { title: 'QA pack the welcome kit', departmentId: department.id, workstream: 'Welcome' });
-  const second = await addTask(page, { title: 'QA book the welcome lunch', departmentId: department.id, workstream: 'Welcome' });
+  const first = await addTask(page, { title: 'QA pack the welcome kit', departmentId: department.id, workstream: 'Welcome', assigned: '2026-01-05', due: '2099-01-09' });
+  const second = await addTask(page, { title: 'QA book the welcome lunch', departmentId: department.id, workstream: 'Welcome', assigned: '2026-01-05', due: '2099-01-09' });
   await page.getByRole('button', { name: 'Refresh tasks' }).click();
   await page.getByLabel('Filter by department').selectOption({ label: 'QA Done folder' });
   const folders = page.getByRole('group', { name: 'Task folders' });

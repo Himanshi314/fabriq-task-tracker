@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { repeatLabel } from '../bau.js';
-import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive, Plus, X, CornerDownRight, ListChecks } from 'lucide-react';
+import { CalendarDays, UserRound, UserRoundPen, Flag, AlertCircle, Archive, Plus, X, CornerDownRight, ListChecks, CircleCheck } from 'lucide-react';
 import Modal from './Modal.jsx';
 import { STATUSES, PRIORITIES, WAITING, statusClass, statusLabel } from '../../shared/constants.js';
 
@@ -61,7 +61,10 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
   const change = (event) => setForm((previous) => ({ ...previous, [event.target.name]: event.target.value }));
   // HR, and leads inside their own projects, run the whole task; everyone else is asking someone.
   const managing = mode === 'full' || mode === 'lead' || (mode === 'new' && ledProjects.includes(form.workstream));
-  const committedMove = Boolean(task && managing && task.acceptance === 'accepted' && task.due && form.due !== task.due && form.ownerId === task.ownerId);
+  // Your own task: you set its start and due dates yourself.
+  const selfTask = Boolean(me) && form.ownerId === me && (!task || task.ownerId === me);
+  const [park, setPark] = useState(false);
+  const committedMove = Boolean(task && (managing || selfTask) && task.acceptance === 'accepted' && task.due && form.due !== task.due && form.ownerId === task.ownerId);
   const forOther = form.ownerId && form.ownerId !== me && (!task || form.ownerId !== task.ownerId);
   async function submit(event) {
     event.preventDefault();
@@ -72,11 +75,14 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
     if (lateRow) { setError(`“${lateRow.title.trim()}” is due after the task itself (${formatDate(form.due)}). Subtasks must finish by the task’s due date.`); return; }
     const lateSub = form.due && subtasks.find((sub) => sub.status !== 'Done' && sub.due && sub.due > form.due);
     if (lateSub) { setError(`The subtask “${lateSub.title}” is due ${formatDate(lateSub.due)}, after this date. Move it first, or pick a later date.`); return; }
+    if (form.status === 'Done' && task?.status !== 'Done' && !form.repeat && (managing || selfTask) && (!form.assigned || !form.due)) { setError('Add a start date and a due date before marking this Completed.'); return; }
     if (form.status === 'Done' && task?.status !== 'Done' && subtasks.some((sub) => sub.status !== 'Done')) { setError('Finish its subtasks first. The task is marked done by itself when the last one is.'); return; }
     if (filledRows.some((row) => !row.ownerId && !managing)) { setError('Choose who does each subtask.'); return; }
     setBusy(true); setError('');
-    const body = managing ? { ...form, ...(committedMove ? { dueReason: dueReason.trim() } : {}) }
-      : task ? Object.fromEntries(askKeys.map((key) => [key, form[key]])) : { ...form, assigned: '' };
+    const reason = committedMove ? { dueReason: dueReason.trim() } : {};
+    const parking = !task && !parent && park ? { parked: true } : {};
+    const body = managing ? { ...form, ...reason, ...parking }
+      : task ? { ...Object.fromEntries([...askKeys, ...(selfTask ? ['assigned'] : [])].map((key) => [key, form[key]])), ...reason } : { ...form, assigned: selfTask ? form.assigned : '', ...parking };
     try {
       const saved = await onSave(task?.id, { ...body, partners: form.partners.filter((id) => id !== form.ownerId), ...(task ? { version } : {}), ...(parent ? { parentId: parent.id } : {}) });
       forget();
@@ -112,9 +118,10 @@ export default function TaskEditor({ task, parent = null, subtasks = [], onAddSu
       <label>Priority<select name="priority" aria-label="Priority" value={form.priority} onChange={change}>{PRIORITIES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>
       <label className="full">{managing ? 'Assigned to' : 'Who should do this?'}<select name="ownerId" aria-label="Assigned to" value={form.ownerId} onChange={change} required={!managing} disabled={ownerLocked}>{managing ? <option value="">Unassigned</option> : <option value="" disabled>Choose a person</option>}{owners.map((item) => <option key={item.id} value={item.id}>{item.id === me ? `${item.name} (me)` : item.name}</option>)}</select>{forOther ? <small>They’ll be asked to accept it and commit to a date. You’ll be recorded as the person who gave it.</small> : form.ownerId && task && form.ownerId === task.ownerId ? <small>{task.assignedBy ? `Given by ${task.assignedBy}` : 'Who gave this wasn’t recorded.'}</small> : null}</label>
       {form.ownerId && <fieldset className="partner-picker full" disabled={ownerLocked}><legend>Working on it together with <span className="muted">(optional)</span></legend><div>{owners.filter((item) => item.id !== form.ownerId).map((item) => { const on = form.partners.includes(item.id); return <label key={item.id} className={`partner-chip ${on ? 'on' : ''}`}><input type="checkbox" checked={on} onChange={() => setForm((previous) => ({ ...previous, partners: on ? previous.partners.filter((id) => id !== item.id) : [...previous.partners, item.id] }))} />{item.id === me ? `${item.name} (me)` : item.name}</label>; })}</div><small>Everyone ticked sees this task on their own dashboard and can update it.</small></fieldset>}
-      {managing && <label>Start date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>}
-      {!form.repeat && <label>{managing ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} max={parent?.due || undefined} onChange={change} />{parent?.due && <small>By {formatDate(parent.due)} at the latest.</small>}</label>}
+      {(managing || selfTask) && <label>Start date<input name="assigned" type="date" value={form.assigned} onChange={change} /></label>}
+      {!form.repeat && <label>{managing || selfTask ? 'Due date' : 'Needed by (optional)'}<input name="due" aria-label={managing || selfTask ? 'Due date' : 'Needed by'} type="date" value={form.due} min={form.assigned || undefined} max={parent?.due || undefined} onChange={change} />{parent?.due && <small>By {formatDate(parent.due)} at the latest.</small>}</label>}
       {committedMove && <label className="full">Why is the committed date moving?<input name="dueReason" aria-label="Why is the committed date moving?" value={dueReason} onChange={(event) => setDueReason(event.target.value)} required minLength={3} maxLength={500} placeholder="e.g. Client moved the review" /><small>{task.owner} committed to {formatDate(task.due)}. The change is counted and kept in the task’s history.</small></label>}
+      {!task && !parent && form.status !== 'Done' && <label className="park-field full"><input type="checkbox" checked={park} onChange={(event) => setPark(event.target.checked)} /><span>Park for later<small>It goes straight to Parked for Later, out of today’s list and the counts, until you bring it back.</small></span></label>}
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder={managing ? 'What’s the latest? What happens next?' : 'Anything they need to know?'} /></label>
       {(subtasks.length > 0 || canSplit) && <fieldset className="subtask-editor full"><legend><ListChecks size={15} />Subtasks <span className="muted">{subtasks.length ? `${subtasks.filter((sub) => sub.status === 'Done').length} of ${subtasks.length} done. The task is done when all of them are.` : '(optional) Split the work into smaller tasks.'}</span></legend>
         {subtasks.length > 0 && <ul className="subtask-existing">{subtasks.map((sub) => <li key={sub.id}><CornerDownRight size={13} /><span>{sub.title}</span><small>{sub.owner || 'Unassigned'}{sub.due ? ` · due ${formatDate(sub.due)}` : ''}</small><span className={`status-label ${statusClass(sub.status)}`}>{statusLabel(sub.status)}</span></li>)}</ul>}
@@ -132,7 +139,7 @@ export function TaskDetails({ task, onRestore, onClose, children }) {
   return <Modal title={task.title} subtitle={`${task.department}${task.workstream ? ` · ${task.workstream}` : ''}`} wide onClose={onClose}>
     {task.acceptance === 'pending' && task.owner && <p className="acceptance-note pending">Waiting for {task.owner} to accept{task.assignedBy ? ` (given by ${task.assignedBy})` : ''}.</p>}
     {task.acceptance === 'declined' && <p className="acceptance-note declined">{task.owner} declined{task.declineReason ? `: “${task.declineReason}”` : '.'}</p>}
-    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{statusLabel(task.status)}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><Assignment task={task} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}{task.dueTime && `, ${task.dueTime}`}{task.dueChanges > 0 && ` · moved ${task.dueChanges}×`}</span></div></div>
+    <div className="detail-grid"><div><span className={`status-label ${statusClass(task.status)}`}>{statusLabel(task.status)}</span></div><div className="detail-item"><Flag size={16} /><span>{task.priority} priority</span></div><Assignment task={task} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(task.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(task.due)}{task.dueTime && `, ${task.dueTime}`}{task.dueChanges > 0 && ` · moved ${task.dueChanges}×`}</span></div>{task.completedAt && <div className="detail-item completed-on"><CircleCheck size={16} /><span>Completed: {formatDateTime(task.completedAt)}</span></div>}</div>
     <section className="detail-notes"><span className="eyebrow">Notes / next step</span><p>{task.notes || 'No notes added yet.'}</p></section>{task.archivedAt && <div className="archived-note"><Archive size={16} /><span>Archived {formatDateTime(task.archivedAt)}{task.archivedBy && ` by ${task.archivedBy}`}. It is hidden from the active list, progress and reports{onRestore ? ' until you restore it.' : '.'}</span>{onRestore && <button className="button small" onClick={onRestore}>Restore task</button>}</div>}{children}<p className="muted detail-footer">Updated by {task.updatedBy} · {new Date(task.updatedAt).toLocaleString('en-IN')}</p>
   </Modal>;
 }
@@ -167,6 +174,7 @@ export function UpdateTask({ task, onSave, onClose, onReload }) {
     <div className="detail-grid"><div className="detail-item"><Flag size={16} /><span>{current.priority} priority</span></div><Assignment task={current} /><div className="detail-item"><CalendarDays size={16} /><span>Started: {formatDate(current.assigned)}</span></div><div className="detail-item"><CalendarDays size={16} /><span>Due: {formatDate(current.due)}</span></div></div>
     <form className="task-form update-task-form" onSubmit={submit}>
       <label className="full">Status<select name="status" aria-label="Status" value={form.status} onChange={change} autoFocus>{STATUSES.map((value) => <option key={value} value={value}>{statusLabel(value)}</option>)}</select></label>
+      {!task && !parent && form.status !== 'Done' && <label className="park-field full"><input type="checkbox" checked={park} onChange={(event) => setPark(event.target.checked)} /><span>Park for later<small>It goes straight to Parked for Later, out of today’s list and the counts, until you bring it back.</small></span></label>}
       <label className="full">Notes / next step<textarea name="notes" aria-label="Notes / next step" value={form.notes} onChange={change} rows={4} maxLength={10000} placeholder="What did you do? Anything HR should know?" /></label>
       {error && <div className="form-error full" role="alert">{error}{conflict && <button className="button small" type="button" disabled={busy} onClick={reload}>Load latest task</button>}</div>}
       <div className="form-actions full"><span className="muted">HR sees your update right away.</span><button type="button" className="button" onClick={onClose} disabled={busy}>Cancel</button><button className="button primary" disabled={busy || conflict}>{busy ? 'Saving…' : 'Save update'}</button></div>

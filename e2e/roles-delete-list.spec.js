@@ -132,7 +132,7 @@ test('search stays on its page, menus close on an outside click, tiles and My Da
   const editor = page.getByRole('dialog');
   await editor.getByLabel('Task', { exact: true }).fill('Review the badge list');
   await editor.getByLabel('Assigned to', { exact: true }).selectOption({ label: 'Review Member (me)' });
-  await editor.getByLabel('Needed by').fill(today);
+  await editor.getByLabel('Due date').fill(today);
   await editor.getByRole('button', { name: 'Save task', exact: true }).click();
   await expect(editor).toHaveCount(0);
 

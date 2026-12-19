@@ -337,6 +337,7 @@ export async function createApp(db, config) {
     return { total: Number(row?.total || 0), open: Number(row?.open || 0) };
   }
   // Keeps a main task in step with its subtasks: done when the last one is done, reopened when one reopens.
+  const NEED_DATES = 'Add a start date and a due date before marking this Completed.';
   async function syncParent(req, parentId) {
     if (!parentId) return;
     const parent = await getTask(db, parentId);
@@ -345,7 +346,7 @@ export async function createApp(db, config) {
     if (!total) return;
     const status = !open && parent.status !== 'Done' ? 'Done' : open && parent.status === 'Done' ? 'In progress' : null;
     if (!status) return;
-    await db.prepare('UPDATE tasks SET status=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(status, now(), req.user.id, parent.id);
+    await db.prepare('UPDATE tasks SET status=?,completed_at=?,updated_at=?,updated_by=?,version=version+1 WHERE id=?').run(status, status === 'Done' ? now() : null, now(), req.user.id, parent.id);
     await audit(db, req.user, status === 'Done' ? 'completed (all subtasks done)' : 'reopened (a subtask is open)', 'task', parent.id, parent.title, { status: parent.status }, { status });
   }
   // The person a task was given to, or someone sharing it with them.
@@ -406,7 +407,7 @@ export async function createApp(db, config) {
   app.post('/api/tasks', async (req, res) => {
     const pre = await access(req);
     if (!pre.admin && !pre.ownerId) fail(403, 'Your account isn’t linked to a person yet, so you can’t give out tasks. Ask your HR admin to link it.');
-    const { parentId, ...task } = createTaskSchema.parse(req.body);
+    const { parentId, parked, ...task } = createTaskSchema.parse(req.body);
     const id = randomUUID();
     await transaction(db, async () => {
       const who = await access(req);
@@ -428,13 +429,15 @@ export async function createApp(db, config) {
       if (!manager && !task.ownerId) fail(400, 'Choose who should do this.');
       // Whoever adds the task chooses its starting status; a request still to be accepted can't start as done.
       if (!manager && task.status === 'Done' && task.ownerId && task.ownerId !== req.user.owner_id) fail(400, 'They haven’t accepted this task yet, so it can’t start as Completed.');
+      if (task.status === 'Done' && !task.repeat && (!task.assigned || !task.due)) fail(400, NEED_DATES);
+      if (parked && task.status === 'Done') fail(400, 'A completed task can’t be parked.');
       if (task.status === WAITING) fail(400, 'Add the task first, then say who it’s waiting on. It becomes “Dependent on others” by itself.');
       task.workstream = project?.name || '';
       await verifyCatalog(task);
       const at = now();
       const order = (await db.prepare('SELECT coalesce(max(sort_order),0)+1 AS next FROM tasks').get()).next;
-      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance,parent_id,repeat)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId), parentId || null, task.repeat || '');
+      await db.prepare(`INSERT INTO tasks (id,title,department_id,workstream,status,priority,owner_id,assigned_by,assigned,due,notes,sort_order,created_at,updated_at,updated_by,project_id,acceptance,parent_id,repeat,completed_at,parked_at,parked_by)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, task.title, task.departmentId, task.workstream, task.status, task.priority, task.ownerId || null, task.ownerId ? req.user.id : null, task.assigned, task.due, task.notes, order, at, at, req.user.id, project?.id || null, acceptanceFor(who, task.ownerId), parentId || null, task.repeat || '', task.status === 'Done' ? at : null, parked ? at : null, parked ? req.user.id : null);
       await setPartners(req, id, task.ownerId, task.partners);
       await audit(db, req.user, parentId ? 'created subtask' : 'created', 'task', id, task.title, null, await getTask(db, id));
       await syncParent(req, parentId);
@@ -460,6 +463,8 @@ export async function createApp(db, config) {
       // A partial update (e.g. only the status) leaves the people sharing the task alone.
       if (req.body?.partners === undefined) delete patch.partners;
       if (req.body?.repeat === undefined) delete patch.repeat;
+      // The start date is set by whoever is doing the task (or its managers), not by the person asking.
+      if (!manager && !mine) delete patch.assigned;
       if (version !== before.version) fail(409, 'Someone updated this task. Load the latest task and review it before saving again.');
       if (before.archivedAt) fail(409, 'This task is archived. Restore it before making changes.');
       const answer = mine ? myPart(who, before).acceptance : before.acceptance;
@@ -477,6 +482,7 @@ export async function createApp(db, config) {
       if (next.status === 'Done' && before.status !== 'Done') {
         const subs = await openSubtasks(before.id);
         if (subs.open) fail(409, `Finish its subtasks first: ${subs.open} of ${subs.total} still open. The task is marked done by itself when the last one is.`);
+        if (!next.repeat && (!next.assigned || !next.due)) fail(400, NEED_DATES);
       }
       // Giving the task to someone new sends it to them to accept; the person who did that is now the asker.
       const reassigned = next.ownerId !== before.ownerId;
@@ -488,8 +494,8 @@ export async function createApp(db, config) {
       if (committed && !dueReason) fail(400, 'Give a reason for changing the committed date.');
       if (next.repeat && before.parentId) fail(400, 'A subtask can’t be BAU. Make it its own task.');
       await db.prepare(`UPDATE tasks SET title=?,department_id=?,workstream=?,status=?,priority=?,owner_id=?,assigned_by=?,assigned=?,due=?,notes=?,
-        updated_at=?,updated_by=?,version=version+1,project_id=?,acceptance=?,decline_reason=?,responded_at=?,due_changes=due_changes+?,repeat=? WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, project?.id || null,
-        acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, next.repeat || '', req.params.id);
+        updated_at=?,updated_by=?,version=version+1,project_id=?,acceptance=?,decline_reason=?,responded_at=?,due_changes=due_changes+?,repeat=?,completed_at=? WHERE id=?`).run(next.title, next.departmentId, next.workstream, next.status, next.priority, next.ownerId || null, assignedBy, next.assigned, next.due, next.notes, now(), req.user.id, project?.id || null,
+        acceptance, reassigned ? '' : before.declineReason, reassigned ? null : before.respondedAt || null, committed ? 1 : 0, next.repeat || '', next.status === 'Done' ? (before.status === 'Done' ? before.completedAt || now() : now()) : null, req.params.id);
       if (committed) {
         await recordDueChange(req, before, next.due, before.dueTime, dueReason);
         await notifyReason(req, before, { kind: 'date', message: `${req.user.name} moved the date of “${next.title}” to ${niceDate(next.due)}`, reason: dueReason });

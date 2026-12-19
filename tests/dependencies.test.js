@@ -90,7 +90,7 @@ describe('task dependencies', () => {
   test('"Dependent on others" stays until the last person is resolved, and can’t be picked by hand', async () => {
     const departmentId = (await admin.agent.get('/api/tracker')).body.departments[0].id;
     const meera = (await admin.send('post', '/api/owners', { name: 'Meera' })).body.item;
-    const fresh = { title: 'Launch the brochure', departmentId, workstream: '', status: 'Not started', priority: 'Low', ownerId: asha.id, assigned: '', due: '', notes: '' };
+    const fresh = { title: 'Launch the brochure', departmentId, workstream: '', status: 'Not started', priority: 'Low', ownerId: asha.id, assigned: '2026-01-05', due: '2026-01-30', notes: '' };
     assert.equal((await admin.send('post', '/api/tasks', { ...fresh, status: 'Dependent on others' })).status, 400);
     let brochure = (await admin.send('post', '/api/tasks', fresh)).body.task;
     assert.equal((await admin.send('patch', `/api/tasks/${brochure.id}`, { status: 'Dependent on others', version: brochure.version })).status, 400);

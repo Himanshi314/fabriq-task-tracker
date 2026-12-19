@@ -48,7 +48,7 @@ test('subtasks, the Admin’s Organisation view and a person’s overview', asyn
   const form = mira.getByRole('dialog');
   await form.getByLabel('Task', { exact: true }).fill('Org launch plan');
   await form.getByLabel('Assigned to').selectOption({ label: 'Mira Subtask (me)' });
-  await form.getByLabel('Needed by').fill(plusDays(10));
+  await form.getByLabel('Due date').fill(plusDays(10));
   await form.getByRole('button', { name: 'Add subtask' }).click();
   await form.getByLabel('Subtask 1', { exact: true }).fill('Write the launch copy');
   await form.getByLabel('Due date for subtask 1').fill(plusDays(12));

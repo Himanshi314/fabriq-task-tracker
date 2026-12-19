@@ -25,6 +25,8 @@ test('HTTPS admin sign-in, Secure sessions, task editing and exports work under 
   await page.getByRole('button', { name: 'Add Task', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Task', { exact: true }).fill('HTTPS production browser task');
   await page.getByRole('dialog').getByLabel('Project').fill('HTTPS production');
+  await page.getByRole('dialog').getByLabel('Start date').fill('2026-01-05');
+  await page.getByRole('dialog').getByLabel('Due date').fill('2099-01-09');
   await page.getByRole('dialog').getByLabel('Notes / next step').fill('Verified with HTTPS and production headers');
   await page.getByRole('dialog').getByRole('button', { name: 'Save task' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

@@ -45,6 +45,43 @@ describe('Admins and subtasks', () => {
   });
   after(async () => db.close());
 
+  test('members date their own tasks, move them with a reason, and finish only with both dates', async () => {
+    const own = (await member.send('post', '/api/tasks', draft({ title: 'Dated by me', ownerId: member.ownerId }))).body.task;
+    // No dates yet: it can't be marked Completed.
+    const early = await member.send('patch', `/api/tasks/${own.id}`, { status: 'Done', version: own.version });
+    assert.equal(early.status, 400);
+    assert.match(early.body.error, /start date and a due date/);
+    // The member sets the start and due dates on their own task.
+    const dated = await member.send('patch', `/api/tasks/${own.id}`, { assigned: '2030-01-02', due: '2030-01-10', version: own.version });
+    assert.equal(dated.status, 200, JSON.stringify(dated.body));
+    assert.deepEqual([dated.body.task.assigned, dated.body.task.due], ['2030-01-02', '2030-01-10']);
+    // Moving that date needs a reason, which the member can give.
+    assert.equal((await member.send('patch', `/api/tasks/${own.id}`, { due: '2030-01-20', version: dated.body.task.version })).status, 400);
+    const moved = await member.send('patch', `/api/tasks/${own.id}`, { due: '2030-01-20', dueReason: 'Vendor is late', version: dated.body.task.version });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    assert.equal(moved.body.task.dueChanges, 1);
+    // Completing records when.
+    const done = await member.send('patch', `/api/tasks/${own.id}`, { status: 'Done', version: moved.body.task.version });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.ok(done.body.task.completedAt);
+    const reopened = await member.send('patch', `/api/tasks/${own.id}`, { status: 'In progress', version: done.body.task.version });
+    assert.equal(reopened.body.task.completedAt, '');
+    // Asking someone else doesn't let you set their start date.
+    const ask = (await member.send('post', '/api/tasks', draft({ title: 'For Anu', ownerId: helper.ownerId }))).body.task;
+    const tried = await member.send('patch', `/api/tasks/${ask.id}`, { assigned: '2030-01-02', version: ask.version });
+    assert.equal(tried.status, 200);
+    assert.equal(tried.body.task.assigned, '');
+  });
+
+  test('a task can be parked straight away, and people sharing it add who it waits on', async () => {
+    const parked = await member.send('post', '/api/tasks', { ...draft({ title: 'Later', ownerId: member.ownerId, partners: [helper.ownerId] }), parked: true });
+    assert.equal(parked.status, 201, JSON.stringify(parked.body));
+    assert.ok(parked.body.task.parkedAt);
+    assert.equal((await member.send('post', '/api/tasks', { ...draft({ title: 'Done and parked', ownerId: member.ownerId, assigned: '2030-01-01', due: '2030-01-02', status: 'Done' }), parked: true })).status, 400);
+    const waits = await helper.send('post', `/api/tasks/${parked.body.task.id}/dependencies`, { ownerId: coordinator.ownerId, reason: 'Needs the budget' });
+    assert.equal(waits.status, 201, JSON.stringify(waits.body));
+  });
+
   test('Admins see every task and run them, but can’t delete, restrict people or reset passwords', async () => {
     const theirs = await member.send('post', '/api/tasks', draft({ title: 'Ravi’s own task', ownerId: member.ownerId }));
     assert.equal(theirs.status, 201, JSON.stringify(theirs.body));
@@ -83,7 +120,7 @@ describe('Admins and subtasks', () => {
     const late = await member.send('post', '/api/tasks', draft({ title: 'Too late', ownerId: member.ownerId, due: '2030-07-01', parentId: main.id }));
     assert.equal(late.status, 400);
     assert.match(late.body.error, /due after its main task/);
-    const one = await member.send('post', '/api/tasks', draft({ title: 'Write copy', ownerId: member.ownerId, due: '2030-06-20', parentId: main.id }));
+    const one = await member.send('post', '/api/tasks', draft({ title: 'Write copy', ownerId: member.ownerId, assigned: '2030-06-01', due: '2030-06-20', parentId: main.id }));
     assert.equal(one.status, 201, JSON.stringify(one.body));
     assert.equal(one.body.task.parentId, main.id);
     assert.equal(one.body.task.parentTitle, 'Launch');

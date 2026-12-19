@@ -841,3 +841,7 @@ button.stat-tile.selected { border-color: #4b6fa8; box-shadow: 0 0 0 1px #4b6fa8
 /* Task icons never get cut off: in a narrow column (or with Edge's wider rendering) they wrap onto a second line. */
 .task-row .task-actions { flex-wrap: wrap; justify-content: flex-end; align-content: center; row-gap: 2px; min-width: 0; }
 .task-row .task-actions .icon-button { width: 26px; height: 26px; flex: 0 0 26px; }
+.task-form .park-field { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; cursor: pointer; }
+.task-form .park-field input { width: 16px; height: 16px; margin-top: 3px; flex: none; }
+.task-form .park-field span { display: flex; flex-direction: column; gap: 2px; }
+.detail-item.completed-on { color: #2f7a3e; }

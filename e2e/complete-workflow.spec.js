@@ -322,7 +322,7 @@ test('initial connection and sign-in failures can be retried without losing inpu
 
 test('stale status changes and deletion conflicts preserve the latest task', async ({ page }) => {
   await signIn(page);
-  const task = await addTask(page, { title: 'Browser conflict safety' });
+  const task = await addTask(page, { title: 'Browser conflict safety', assigned: '2026-01-05', due: '2099-01-09' });
   await refreshed(page);
   const changed = await write(page, 'PATCH', `/tasks/${task.id}`, { version: 1, status: 'Done', notes: 'Saved elsewhere' });
   expect(changed.status()).toBe(200);

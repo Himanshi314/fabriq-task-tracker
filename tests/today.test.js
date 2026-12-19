@@ -43,7 +43,7 @@ describe('daily to-do list', () => {
     assert.equal((await lead.send('post', `/api/projects/${website.body.project.id}/lead`)).status, 200);
     // Ravi's own tasks (given to himself, so already accepted), one HR ask he hasn't accepted, and Meera's task.
     mine = (await ravi.send('post', '/api/tasks', task({ title: 'Fix the footer', ownerId: people.Ravi.id }))).body.task;
-    done = (await ravi.send('post', '/api/tasks', task({ title: 'Old thing', ownerId: people.Ravi.id }))).body.task;
+    done = (await ravi.send('post', '/api/tasks', task({ title: 'Old thing', ownerId: people.Ravi.id, assigned: '2026-01-05', due: '2026-01-09' }))).body.task;
     await ravi.send('patch', `/api/tasks/${done.id}`, { status: 'Done', version: done.version });
     pending = (await admin.send('post', '/api/tasks', task({ title: 'HR ask', ownerId: people.Ravi.id }))).body.task;
     theirs = (await meera.send('post', '/api/tasks', task({ title: 'Meera’s own', ownerId: people.Meera.id }))).body.task;

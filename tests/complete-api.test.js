@@ -130,7 +130,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
   test('all statuses and priorities round-trip alongside blank fields and Unicode notes', async () => {
     // "Dependent on others" only comes from adding who a task waits on (see the dependencies tests).
     for (const status of STATUSES.filter((value) => value !== 'Dependent on others')) for (const priority of PRIORITIES) {
-      const body = taskBody({ title: `${status}/${priority} task`, status, priority, ownerId: '', assigned: '', due: '', notes: 'Shashi’s next step\nनमस्ते — café 👋' });
+      const body = taskBody({ title: `${status}/${priority} task`, status, priority, ownerId: '', assigned: status === 'Done' ? '2026-01-05' : '', due: status === 'Done' ? '2026-01-09' : '', notes: 'Shashi’s next step\nनमस्ते — café 👋' });
       const created = await write(admin, 'post', '/tasks', csrf, body);
       assert.equal(created.status, 201);
       for (const [key, value] of Object.entries(body)) assert.equal(created.body.task[key], value, key);
@@ -146,7 +146,7 @@ describe('Complete local API simulation', { concurrency: false }, () => {
     const made = await write(admin, 'post', '/tasks', csrf, taskBody({ assigned: '2026-09-30', due: '2026-10-05', notes: 'Before' }));
     const task = made.body.task;
     const departments = (await admin.get('/api/tracker')).body.departments;
-    const patch = taskBody({ title: 'Renamed task', departmentId: departments[1].id, workstream: 'Renamed workstream', status: 'Done', priority: 'Low', ownerId: '', assigned: '', due: '', notes: '' });
+    const patch = taskBody({ title: 'Renamed task', departmentId: departments[1].id, workstream: 'Renamed workstream', status: 'Blocked', priority: 'Low', ownerId: '', assigned: '', due: '', notes: '' });
     const changed = await write(admin, 'patch', `/tasks/${task.id}`, csrf, { version: 1, ...patch });
     assert.equal(changed.status, 200);
     for (const [key, value] of Object.entries(patch)) assert.equal(changed.body.task[key], value);

@@ -67,7 +67,7 @@ async function migrate(db, seedTasks, seedOwner) {
     if (!db.local) await db.prepare('SELECT pg_advisory_xact_lock(734801)').get();
     await db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY)');
     const version = (await db.prepare('SELECT max(version) AS version FROM schema_migrations').get()).version || 0;
-    if (version > 20) throw new Error('This database was created by a newer app version.');
+    if (version > 21) throw new Error('This database was created by a newer app version.');
     if (version < 1) await createSchema(db, seedTasks, seedOwner);
     if (version < 2) {
       // Assignees sign in to update only the tasks of the owner their account is linked to.
@@ -301,6 +301,14 @@ async function migrate(db, seedTasks, seedOwner) {
         INSERT INTO schema_migrations (version) VALUES (20);
       `);
     }
+    if (version < 21) {
+      // The day a task was marked Completed (blank while open). Older done tasks use their last update.
+      await db.exec(`
+        ALTER TABLE tasks ADD COLUMN completed_at TEXT;
+        UPDATE tasks SET completed_at=updated_at WHERE status='Done';
+        INSERT INTO schema_migrations (version) VALUES (21);
+      `);
+    }
   });
 }
 
@@ -391,6 +399,7 @@ export function mapTask(t) {
     acceptance: t.acceptance || 'accepted', declineReason: t.decline_reason || '', respondedAt: t.responded_at || '',
     dueTime: t.due_time || '', dueChanges: Number(t.due_changes || 0), assigned: t.assigned, due: t.due, notes: t.notes, order: t.sort_order, version: t.version,
     archivedAt: t.archived_at || '', archivedBy: t.archived_at ? t.archived_by_name || '' : '',
+    completedAt: t.status === 'Done' ? t.completed_at || t.updated_at || '' : '',
     parkedAt: t.parked_at || '', parkedBy: t.parked_at ? t.parked_by_name || '' : '',
     createdAt: t.created_at, updatedAt: t.updated_at, updatedBy: t.updated_by_name || 'Original tracker',
     parentId: t.parent_id || '', parentTitle: t.parent_id ? t.parent_title || '' : '',
